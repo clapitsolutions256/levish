@@ -1,9 +1,10 @@
+import { ORDER_STATUSES } from "@/lib/orderStatuses";
 import { NextResponse } from "next/server";
 import { isUuid } from "@/lib/orders";
 import { setOrdersStatus, stockNote } from "@/lib/orderStatus";
 import { verifyAdmin, unauthorizedResponse } from "@/lib/auth";
 
-const validStatuses = ["pending", "confirmed", "processing", "shipped", "delivered", "cancelled"];
+const validStatuses: readonly string[] = ORDER_STATUSES;
 
 export async function PATCH(request: Request) {
   try {

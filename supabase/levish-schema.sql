@@ -148,6 +148,16 @@ create index if not exists orders_user_id_idx on levish.orders (user_id);
 create index if not exists orders_status_idx on levish.orders (status);
 create index if not exists orders_created_at_idx on levish.orders (created_at desc);
 create index if not exists orders_promo_code_idx on levish.orders (promo_code);
+-- Courier bookings through Flaship (supabase/flaship-shipments.sql adds these to an existing database).
+alter table levish.orders
+  add column if not exists courier_tracking text,
+  add column if not exists courier_code text,
+  add column if not exists courier_status text,
+  add column if not exists courier_live_status text,
+  add column if not exists courier_events jsonb not null default '[]'::jsonb,
+  add column if not exists courier_booked_at timestamptz,
+  add column if not exists courier_checked_at timestamptz;
+create index if not exists orders_courier_tracking_idx on levish.orders (courier_tracking);
 create index if not exists order_notes_order_id_idx on levish.order_notes (order_id);
 
 -- Promo codes

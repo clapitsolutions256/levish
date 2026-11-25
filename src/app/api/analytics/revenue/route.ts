@@ -1,3 +1,4 @@
+import { UNSOLD_STATUSES } from "@/lib/orderStatuses";
 import { NextResponse } from "next/server";
 import { getSupabase } from "@/lib/supabase";
 import { verifyAdmin, unauthorizedResponse } from "@/lib/auth";
@@ -26,7 +27,7 @@ export async function GET(request: Request) {
     const cityMap = new Map<string, { orders: number; revenue: number }>();
 
     for (const row of data ?? []) {
-      if (row.status === "cancelled") continue;
+      if (UNSOLD_STATUSES.includes(row.status)) continue;
       const created = new Date(row.created_at);
       if (created >= thirtyDaysAgo) {
         const day = created.toISOString().slice(0, 10);

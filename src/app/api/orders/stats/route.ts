@@ -1,3 +1,4 @@
+import { UNSOLD_STATUSES } from "@/lib/orderStatuses";
 import { NextResponse } from "next/server";
 import { getSupabase } from "@/lib/supabase";
 import { verifyAdmin, unauthorizedResponse } from "@/lib/auth";
@@ -18,7 +19,7 @@ export async function GET(request: Request) {
     let revenue = 0;
     for (const row of rows) {
       statusCounts[row.status] = (statusCounts[row.status] ?? 0) + 1;
-      if (row.status !== "cancelled") revenue += Number(row.total) || 0;
+      if (!UNSOLD_STATUSES.includes(row.status)) revenue += Number(row.total) || 0;
     }
     return NextResponse.json({ totalOrders: rows.length, revenue, statusCounts });
   } catch (err) {

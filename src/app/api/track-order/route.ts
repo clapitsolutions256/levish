@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 import { getSupabase } from "@/lib/supabase";
 import { withProductImages, type OrderItem } from "@/lib/orders";
+import { courierStatusLabel } from "@/lib/orderStatuses";
 
 // Guest order tracking by phone number. Guests check out without an email, so the phone they gave is
 // how they find their orders again. Only what tells them where an order is goes back: order number,
-// date, status, total, payment, city and the pieces. Never the name, address or phone.
+// date, status, total, payment, city, the courier's tracking number and the pieces. Never the name,
+// address or phone.
 
 /** The 10 digits after the country code (3XXXXXXXXX) for 03XX…, +92 3XX… or 92 3XX… */
 function phoneKey(value: unknown) {
@@ -39,7 +41,12 @@ type Row = {
   status: string;
   payment_method: string;
   created_at: string;
+  courier_tracking?: string | null;
+  courier_code?: string | null;
+  courier_status?: string | null;
 };
+
+const COURIER_NAMES: Record<string, string> = { mnp: "M&P", leopard: "Leopards", tcs: "TCS", trax: "Trax", postex: "PostEx", blueex: "BlueEx", callcourier: "Call Courier" };
 
 export async function POST(request: Request) {
   if (tooMany(request)) {
@@ -55,7 +62,8 @@ export async function POST(request: Request) {
     // Narrow with the last 7 digits (the same in every stored format), then match the full number.
     const { data, error } = await getSupabase()
       .from("orders")
-      .select("id, phone, city, order_items, total, status, payment_method, created_at")
+      // "*" so the lookup keeps working on a database without the courier columns yet.
+      .select("*")
       .ilike("phone", `%${key.slice(-7)}%`)
       .order("created_at", { ascending: false })
       .limit(100);
@@ -70,6 +78,14 @@ export async function POST(request: Request) {
         total: Number(row.total),
         paymentMethod: row.payment_method,
         city: row.city,
+        // The parcel's CN and where the courier says it is, so customers can follow it themselves.
+        courier: row.courier_tracking
+          ? {
+              name: COURIER_NAMES[row.courier_code ?? ""] ?? (row.courier_code ?? "").toUpperCase(),
+              trackingNumber: row.courier_tracking,
+              status: courierStatusLabel(row.courier_status),
+            }
+          : null,
         items: (await withProductImages(row.order_items ?? [])).map((item) => ({
           name: item.name,
           size: item.size ?? "",

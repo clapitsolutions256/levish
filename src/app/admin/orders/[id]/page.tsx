@@ -13,6 +13,8 @@ import {
 } from "@/store/ordersApi";
 import { StatusBadge } from "@/components/admin/StatusBadge";
 import { downloadShippingLabel } from "@/lib/shippingLabel";
+import { ORDER_STATUSES } from "@/lib/orderStatuses";
+import { ShipmentPanel } from "@/components/admin/ShipmentPanel";
 
 function formatPrice(price: number) {
   return `Rs. ${price.toLocaleString()}`;
@@ -29,14 +31,7 @@ function formatDate(dateStr: string) {
   });
 }
 
-const STATUS_OPTIONS = [
-  "pending",
-  "confirmed",
-  "processing",
-  "shipped",
-  "delivered",
-  "cancelled",
-];
+const STATUS_OPTIONS = ORDER_STATUSES;
 
 const STATUS_FLOW = [
   { key: "pending", label: "Pending", color: "bg-yellow-400" },
@@ -174,7 +169,7 @@ export default function OrderDetailPage({
         </div>
       </div>
 
-      {order.status !== "cancelled" && (
+      {order.status !== "cancelled" && order.status !== "returned" && (
         <div className="bg-white rounded-xl border border-gray-200 p-6 mb-6">
           <h2 className="text-sm font-semibold text-gray-700 uppercase tracking-wider mb-5">
             Order Progress
@@ -242,6 +237,8 @@ export default function OrderDetailPage({
           {isUpdating && <span className="text-sm text-gray-400">Updating…</span>}
         </div>
       </div>
+
+      <ShipmentPanel order={order} />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
         <div className="bg-white rounded-xl border border-gray-200 p-6">

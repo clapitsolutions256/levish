@@ -37,9 +37,43 @@ export interface Order {
   promoCode?: string;
   paymentMethod?: string;
   status: string;
+  shipment?: Shipment | null;
   notes?: OrderNote[];
   createdAt: string;
   updatedAt?: string;
+}
+
+export interface Shipment {
+  trackingNumber: string;
+  courierCode: string;
+  /** Flaship's status code, e.g. IN_TRANSIT. */
+  status: string;
+  /** The courier's own wording of the latest status. */
+  liveStatus: string;
+  events: { status: string; time: string }[];
+  bookedAt: string | null;
+  checkedAt: string | null;
+}
+
+export interface FlashipOptions {
+  configured: boolean;
+  pickups?: { id: number; name: string; city: string; isDefault: boolean }[];
+  couriers?: { code: string; name: string; services: string[] }[];
+  cities?: { name: string; couriers: string[] }[];
+}
+
+export interface BookShipmentInput {
+  id: string;
+  mode: "book" | "link";
+  trackingNumber?: string;
+  pickupId?: number;
+  courierCode?: string;
+  serviceType?: string;
+  city?: string;
+  weight?: string;
+  codAmount?: string;
+  productName?: string;
+  instructions?: string;
 }
 
 export interface OrderStats {
@@ -202,6 +236,23 @@ export const ordersApi = createApi({
       invalidatesTags: ["Order", "Stats"],
     }),
 
+    getFlashipOptions: builder.query<FlashipOptions, void>({
+      query: () => "/flaship/options",
+      keepUnusedDataFor: 3600,
+    }),
+    bookShipment: builder.mutation<{ message: string; trackingNumber: string }, BookShipmentInput>({
+      query: ({ id, ...body }) => ({ url: `/orders/${id}/shipment`, method: "POST", body }),
+      invalidatesTags: ["Order", "Stats"],
+    }),
+    refreshShipment: builder.mutation<{ message: string }, string>({
+      query: (id) => ({ url: `/orders/${id}/shipment/refresh`, method: "POST" }),
+      invalidatesTags: ["Order", "Stats"],
+    }),
+    removeShipment: builder.mutation<{ message: string }, { id: string; cancel: boolean }>({
+      query: ({ id, cancel }) => ({ url: `/orders/${id}/shipment${cancel ? "?cancel=1" : ""}`, method: "DELETE" }),
+      invalidatesTags: ["Order"],
+    }),
+
     getCustomers: builder.query<Customer[], { search?: string }>({
       query: ({ search } = {}) => {
         const params = new URLSearchParams();
@@ -242,6 +293,10 @@ export const {
   useAddOrderNoteMutation,
   useDeleteOrderNoteMutation,
   useBulkUpdateStatusMutation,
+  useGetFlashipOptionsQuery,
+  useBookShipmentMutation,
+  useRefreshShipmentMutation,
+  useRemoveShipmentMutation,
   useGetCustomersQuery,
   useGetCustomerQuery,
   useGetAnalyticsQuery,

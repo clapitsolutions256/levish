@@ -1,3 +1,4 @@
+import { UNSOLD_STATUSES } from "@/lib/orderStatuses";
 import { NextResponse } from "next/server";
 import { getSupabase } from "@/lib/supabase";
 import { verifyAdmin, unauthorizedResponse } from "@/lib/auth";
@@ -65,7 +66,7 @@ export async function GET(request: Request) {
     let unitsSoldRecent = 0;
 
     for (const order of ordersResult.data ?? []) {
-      if (order.status === "cancelled") continue;
+      if (UNSOLD_STATUSES.includes(order.status)) continue;
       const recent = new Date(order.created_at).getTime() >= since;
       for (const item of (order.order_items ?? []) as Item[]) {
         const qty = Number(item.quantity) || 0;

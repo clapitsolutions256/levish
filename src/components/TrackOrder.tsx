@@ -13,6 +13,7 @@ type TrackedOrder = {
   total: number;
   paymentMethod: string;
   city: string;
+  courier?: { name: string; trackingNumber: string; status: string } | null;
   items: { name: string; size: string; color: string; quantity: number; price: number; image: string }[];
 };
 
@@ -98,7 +99,7 @@ export function TrackOrder() {
       {orders && orders.length > 0 ? (
         <ul className="mt-8 space-y-4">
           {orders.map((order) => {
-            const cancelled = order.status === "cancelled";
+            const cancelled = order.status === "cancelled" || order.status === "returned";
             const step = STEPS.findIndex((item) => item.key === order.status);
             return (
               <li key={order.number + order.placedAt} className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5">
@@ -108,7 +109,7 @@ export function TrackOrder() {
                     <p className="text-xs text-[var(--muted)]">{date(order.placedAt)} · {order.city}</p>
                   </div>
                   <span className={`rounded-full px-3 py-1 text-xs font-semibold ${cancelled ? "bg-red-50 text-red-700" : "bg-[var(--sage-tint)] text-[var(--foreground)]"}`}>
-                    {cancelled ? "Cancelled" : (STEPS[step]?.label ?? order.status)}
+                    {cancelled ? (order.status === "returned" ? "Returned" : "Cancelled") : (STEPS[step]?.label ?? order.status)}
                   </span>
                 </div>
 
@@ -121,6 +122,13 @@ export function TrackOrder() {
                       </li>
                     ))}
                   </ol>
+                ) : null}
+
+                {order.courier ? (
+                  <p className="mt-3 rounded-xl bg-[var(--sage-tint)] px-3 py-2 text-xs text-[var(--foreground)]">
+                    {order.courier.name} tracking no. <span className="font-mono font-semibold">{order.courier.trackingNumber}</span>
+                    {order.courier.status ? ` · ${order.courier.status}` : ""}
+                  </p>
                 ) : null}
 
                 <ul className="mt-4 space-y-2">

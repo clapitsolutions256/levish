@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { getOrder, isUuid } from "@/lib/orders";
+import { courierStatusLabel } from "@/lib/orderStatuses";
 import { hasCurrentPhoto } from "@/lib/cartToken";
 
 function formatPrice(price: number) {
@@ -32,6 +33,7 @@ const statusColors: Record<string, string> = {
   processing: "text-indigo-700 bg-indigo-50 border-indigo-200",
   shipped: "text-purple-700 bg-purple-50 border-purple-200",
   delivered: "text-green-700 bg-green-50 border-green-200",
+  returned: "text-orange-700 bg-orange-50 border-orange-200",
   cancelled: "text-red-700 bg-red-50 border-red-200",
 };
 
@@ -62,8 +64,9 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
   if (!order) return <NotFound />;
 
   const currentStep = STATUS_STEPS.findIndex((s) => s.key === order.status);
-  const isCancelled = order.status === "cancelled";
-  const statusLabel = isCancelled ? "Cancelled" : (STATUS_STEPS[currentStep]?.label ?? order.status);
+  const isReturned = order.status === "returned";
+  const isCancelled = order.status === "cancelled" || isReturned;
+  const statusLabel = isCancelled ? (isReturned ? "Returned" : "Cancelled") : (STATUS_STEPS[currentStep]?.label ?? order.status);
   const shortId = order._id.slice(-6).toUpperCase();
 
   return (
@@ -92,8 +95,8 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
 
       {isCancelled ? (
         <section className="mb-6 rounded-2xl border border-red-200 bg-red-50 p-5">
-          <p className="font-semibold text-red-700">Order cancelled</p>
-          <p className="text-sm text-red-600">This order has been cancelled.</p>
+          <p className="font-semibold text-red-700">{isReturned ? "Order returned" : "Order cancelled"}</p>
+          <p className="text-sm text-red-600">{isReturned ? "The parcel came back to us without being delivered." : "This order has been cancelled."}</p>
         </section>
       ) : (
         <section className="mb-6 rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 sm:p-6">
@@ -152,6 +155,12 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
             })}
           </ol>
           {currentStep >= 0 ? <p className="mt-5 hidden text-sm text-[var(--muted)] sm:block">{STATUS_STEPS[currentStep].text}</p> : null}
+          {order.shipment ? (
+            <p className="mt-5 rounded-xl bg-[var(--sage-tint)] px-4 py-3 text-sm text-[var(--foreground)]">
+              Courier tracking no. <span className="font-mono font-semibold">{order.shipment.trackingNumber}</span>
+              {order.shipment.status ? ` · ${courierStatusLabel(order.shipment.status)}` : ""}
+            </p>
+          ) : null}
         </section>
       )}
 

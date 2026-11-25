@@ -38,6 +38,14 @@ export type OrderRow = {
   created_at: string;
   updated_at: string | null;
   order_notes?: NoteRow[] | null;
+  // Added by supabase/flaship-shipments.sql.
+  courier_tracking?: string | null;
+  courier_code?: string | null;
+  courier_status?: string | null;
+  courier_live_status?: string | null;
+  courier_events?: { status: string; time: string }[] | null;
+  courier_booked_at?: string | null;
+  courier_checked_at?: string | null;
 };
 
 const ORDER_SELECT = "*, order_notes(id, text, created_at)";
@@ -71,6 +79,17 @@ export function toOrder(row: OrderRow) {
     discount: Number(row.discount) || 0,
     paymentMethod: row.payment_method,
     status: row.status,
+    shipment: row.courier_tracking
+      ? {
+          trackingNumber: row.courier_tracking,
+          courierCode: row.courier_code ?? "",
+          status: row.courier_status ?? "",
+          liveStatus: row.courier_live_status ?? "",
+          events: row.courier_events ?? [],
+          bookedAt: row.courier_booked_at ?? null,
+          checkedAt: row.courier_checked_at ?? null,
+        }
+      : null,
     notes: notes.map((note) => ({
       _id: note.id,
       text: note.text,

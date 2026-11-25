@@ -11,6 +11,7 @@ import {
   useLazyExportOrdersQuery,
 } from "@/store/ordersApi";
 import { StatusBadge } from "@/components/admin/StatusBadge";
+import { ORDER_STATUSES, courierStatusLabel } from "@/lib/orderStatuses";
 import { OrdersCalendar, dayKey, formatDayLabel, shiftDay } from "@/components/admin/OrdersCalendar";
 
 function formatPrice(price: number) {
@@ -27,8 +28,8 @@ function formatDate(dateStr: string) {
   });
 }
 
-const ALL_STATUSES = ["all", "pending", "confirmed", "processing", "shipped", "delivered", "cancelled"];
-const STATUS_OPTIONS = ["pending", "confirmed", "processing", "shipped", "delivered", "cancelled"];
+const ALL_STATUSES = ["all", ...ORDER_STATUSES];
+const STATUS_OPTIONS = ORDER_STATUSES;
 
 export default function OrdersPage() {
   const searchParams = useSearchParams();
@@ -333,6 +334,11 @@ export default function OrdersPage() {
                           <option key={s} value={s}>{s}</option>
                         ))}
                       </select>
+                      {order.shipment ? (
+                        <p className="mt-1 text-[11px] text-gray-400 whitespace-nowrap" title={`CN ${order.shipment.trackingNumber}`}>
+                          {courierStatusLabel(order.shipment.status) || "Booked"} · {order.shipment.courierCode.toUpperCase()}
+                        </p>
+                      ) : null}
                     </td>
                     <td className="px-4 py-3.5 text-sm text-gray-500 whitespace-nowrap">{formatDate(order.createdAt)}</td>
                     <td className="px-4 py-3.5 text-right">
