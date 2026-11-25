@@ -11,7 +11,7 @@ import { OrbitShowcase } from "@/components/showcase/OrbitShowcase";
 import { ShopTheLook } from "@/components/showcase/ShopTheLook";
 import { buildLooks, differentArticles, isLingerie, orbitPieces, sectionPieces, womenFirst, wornBy } from "@/lib/showcase";
 import type { Product } from "@/types";
-import { isSold } from "@/lib/variants";
+import { galleryFor, isSold } from "@/lib/variants";
 import { onSale, saleLeadFirst } from "@/lib/sale";
 import { sameType } from "@/lib/productTypes";
 import { WhyChooseUs } from "@/components/WhyChooseUs";
@@ -56,10 +56,27 @@ export default async function HomePage() {
       .map((product) => [product.slug, { name: product.name, image: product.image }])
   );
   const pieces = (list: Product[]) => list.map(({ id, slug, name, image }) => ({ id, slug, name, image }));
+  // One card per colour in stock, each opening the product in that colour: the tees are one product
+  // in seven colours, and a lone card left that panel looking empty.
+  const colourPieces = (list: Product[], max = 7) =>
+    list
+      .flatMap((product) =>
+        [...new Set((product.variants ?? []).filter((variant) => variant.stock > 0).map((variant) => variant.color))]
+          .filter(Boolean)
+          .map((color) => ({
+            id: `${product.id}-${color}`,
+            slug: product.slug,
+            name: `${product.name}, ${color}`,
+            image: galleryFor(product, color)[0] || product.image,
+            href: `/product/${product.slug}?color=${encodeURIComponent(color)}`,
+          }))
+      )
+      .slice(0, max);
   // These panels show clothing only: no lingerie photos anywhere in them.
   const isTee = (product: Product) => wornBy("women")(product) && sameType(product.subcategory, "Polos & Tees");
   // Tees have their own panel, so the Women panel shows the rest of the clothing.
   const clothing = (product: Product) => wornBy("women")(product) && !isLingerie(product) && !isTee(product);
+  const teeColours = colourPieces(sectionPieces(catalog, isTee));
   const panels: StackPanel[] = [
     {
       word: "Women",
@@ -78,12 +95,13 @@ export default async function HomePage() {
       word: "Tees",
       href: "/polos-and-tees",
       line: "Soft cotton tees in easy colours, made to wear every day.",
-      count: catalog.filter(isTee).length,
+      // The tees are counted by colour, as the cards show them.
+      ...(teeColours.length > 1 ? { count: teeColours.length, unit: "colours" } : { count: catalog.filter(isTee).length }),
       links: [
         { label: "Polos & Tees", href: "/polos-and-tees" },
         { label: "New in", href: "/women?filter=new" },
       ],
-      pieces: pieces(sectionPieces(catalog, isTee)),
+      pieces: teeColours,
       tone: "ink",
     },
     {

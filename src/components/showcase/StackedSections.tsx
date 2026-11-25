@@ -11,8 +11,11 @@ export type StackPanel = {
   href: string;
   line: string;
   count: number;
+  /** What the count counts; pieces unless set. */
+  unit?: string;
   links: { label: string; href: string }[];
-  pieces: { id: string; slug: string; name: string; image: string }[];
+  // href, when set, opens the piece in a given colour.
+  pieces: { id: string; slug: string; name: string; image: string; href?: string }[];
   tone: "sage" | "ink" | "paper";
 };
 
@@ -32,16 +35,23 @@ const fan = [
   { x: 150, y: 26, rotate: 14 },
 ];
 
-function FanCard({ piece, index, spread }: { piece: StackPanel["pieces"][number]; index: number; spread: MotionValue<number> }) {
-  const spot = fan[index] ?? fan[0];
+// More than four cards spread evenly along the same arc, the middle one on top.
+function fanSpot(index: number, total: number) {
+  if (total <= fan.length) return { ...(fan[index] ?? fan[0]), z: index === 1 || index === 2 ? 2 : 1 };
+  const t = (index / (total - 1)) * 2 - 1;
+  return { x: Math.round(t * 150), y: Math.round(30 * t * t - 8), rotate: Math.round(t * 14), z: total - Math.abs(index - (total - 1) / 2) * 2 };
+}
+
+function FanCard({ piece, index, total, spread }: { piece: StackPanel["pieces"][number]; index: number; total: number; spread: MotionValue<number> }) {
+  const spot = fanSpot(index, total);
   const x = useTransform(spread, [0, 1], [0, spot.x]);
   const y = useTransform(spread, [0, 1], [40, spot.y]);
   const rotate = useTransform(spread, [0, 1], [0, spot.rotate]);
   return (
-    <motion.div style={{ x, y, rotate, zIndex: index === 1 || index === 2 ? 2 : 1 }} className="absolute left-1/2 top-1/2 -ml-[6.5rem] -mt-[8.75rem] md:-ml-[7.5rem] md:-mt-[10rem]">
+    <motion.div style={{ x, y, rotate, zIndex: spot.z }} className="absolute left-1/2 top-1/2 -ml-[6.5rem] -mt-[8.75rem] md:-ml-[7.5rem] md:-mt-[10rem]">
       <motion.div whileHover={{ y: -18, scale: 1.04 }} transition={{ type: "spring", stiffness: 300, damping: 22 }}>
         <Link
-          href={`/product/${piece.slug}`}
+          href={piece.href ?? `/product/${piece.slug}`}
           aria-label={piece.name}
           className="relative block h-[17.5rem] w-[13rem] overflow-hidden rounded-[1.6rem] bg-white shadow-[0_30px_60px_rgba(0,0,0,0.25)] ring-1 ring-black/5 md:h-[20rem] md:w-[15rem]"
         >
@@ -94,9 +104,10 @@ function Panel({ panel, index, total, stack }: { panel: StackPanel; index: numbe
                 ))}
               </div>
             </div>
-            <div className="flex gap-2 md:hidden">
-              {panel.pieces.slice(0, 3).map((piece) => (
-                <Link key={piece.id} href={`/product/${piece.slug}`} aria-label={piece.name} className="relative h-36 flex-1 overflow-hidden rounded-2xl bg-white shadow-[0_12px_30px_rgba(0,0,0,0.18)]">
+            {/* Phones show three; more than four (one per colour) scroll sideways. */}
+            <div className={`flex gap-2 md:hidden ${panel.pieces.length > 4 ? "-mx-6 snap-x overflow-x-auto px-6 pb-2 [scrollbar-width:none]" : ""}`}>
+              {panel.pieces.slice(0, panel.pieces.length > 4 ? undefined : 3).map((piece) => (
+                <Link key={piece.id} href={piece.href ?? `/product/${piece.slug}`} aria-label={piece.name} className={`relative h-36 overflow-hidden rounded-2xl bg-white shadow-[0_12px_30px_rgba(0,0,0,0.18)] ${panel.pieces.length > 4 ? "w-[28%] shrink-0 snap-start" : "flex-1"}`}>
                   <Image src={piece.image} alt={piece.name} fill sizes="30vw" className="object-cover" />
                 </Link>
               ))}
@@ -113,13 +124,13 @@ function Panel({ panel, index, total, stack }: { panel: StackPanel; index: numbe
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M5 12h14m-6-6l6 6-6 6" />
                 </svg>
               </Link>
-              <span className={`text-sm ${tone.muted}`}>{panel.count} pieces</span>
+              <span className={`text-sm ${tone.muted}`}>{panel.count} {panel.unit ?? (panel.count === 1 ? "piece" : "pieces")}</span>
             </div>
           </div>
 
           <div className="relative hidden md:block">
             {panel.pieces.map((piece, pieceIndex) => (
-              <FanCard key={piece.id} piece={piece} index={pieceIndex} spread={spread} />
+              <FanCard key={piece.id} piece={piece} index={pieceIndex} total={panel.pieces.length} spread={spread} />
             ))}
           </div>
         </div>
