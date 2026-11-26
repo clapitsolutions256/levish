@@ -44,9 +44,9 @@ function backgroundFromImage(image: HTMLImageElement) {
   }
 }
 
-export function ProductQuickView({ product, onClose }: { product: Product; onClose: () => void }) {
+export function ProductQuickView({ product, initialColor, onClose }: { product: Product; initialColor?: string; onClose: () => void }) {
   const titleId = useId();
-  const [color, setColor] = useState(uniqueValues(product.variants ?? [], "color")[0] ?? "");
+  const [color, setColor] = useState(initialColor || (uniqueValues(product.variants ?? [], "color")[0] ?? ""));
   const photos = galleryFor(product, color);
   const [active, setActive] = useState(0);
   const onColorChange = useCallback((next: string) => {

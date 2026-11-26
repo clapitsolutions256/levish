@@ -48,6 +48,8 @@ interface ProductCardProps {
   index?: number;
   /** First cards on a listing: fetch the photo straight away. */
   priority?: boolean;
+  /** A card for one colour of the product: its photos, its name on the tag, and it opens in that colour. */
+  color?: string;
 }
 
 const HOLD_DELAY = 220;
@@ -185,10 +187,12 @@ function CardActions({
 // The cart button on sized products: pick a size (and colour) right on the card, then it is added.
 function QuickSizePicker({
   product,
+  initialColor,
   onPick,
   onClose,
 }: {
   product: Product;
+  initialColor?: string;
   onPick: (size: string, color: string) => void;
   onClose: () => void;
 }) {
@@ -196,7 +200,7 @@ function QuickSizePicker({
   const ref = useRef<HTMLDivElement>(null);
   const variants = product.variants ?? [];
   const colors = uniqueValues(variants, "color");
-  const [color, setColor] = useState(() => variants.find((variant) => variant.stock > 0)?.color ?? colors[0] ?? "");
+  const [color, setColor] = useState(() => initialColor || (variants.find((variant) => variant.stock > 0)?.color ?? colors[0] ?? ""));
   const sizes = uniqueValues(variants.filter((variant) => !color || variant.color === color), "size");
   // A size can be added while the bag holds fewer than the stock left.
   const canAdd = (size: string) => {
@@ -268,7 +272,7 @@ function QuickSizePicker({
   );
 }
 
-export function ProductCard({ product, index = 0, priority = false }: ProductCardProps) {
+export function ProductCard({ product, index = 0, priority = false, color }: ProductCardProps) {
   const { addToCart, items } = useCart();
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -289,7 +293,9 @@ export function ProductCard({ product, index = 0, priority = false }: ProductCar
   const tracked = Boolean(product.variants?.length);
   const soldOut = isSold(product);
   const firstColor = product.variants?.find((variant) => variant.color)?.color;
-  const photos = [...new Set([product.image, ...galleryFor(product, firstColor)].filter(Boolean))].slice(0, 6);
+  const photos = (color ? galleryFor(product, color) : [...new Set([product.image, ...galleryFor(product, firstColor)].filter(Boolean))]).slice(0, 6);
+  const coverPhoto = photos[0];
+  const href = color ? `/product/${product.slug}?color=${encodeURIComponent(color)}` : `/product/${product.slug}`;
   const preview = usePhotoPreview(photos.length);
 
   function addLine(size: string | undefined, color: string | undefined, from: HTMLElement | null) {
@@ -308,7 +314,7 @@ export function ProductCard({ product, index = 0, priority = false }: ProductCar
   useEffect(() => {
     const image = frameRef.current?.querySelector("img");
     if (image?.complete && image.naturalWidth > 0) matchFrame(image);
-  }, [matchFrame, product.image]);
+  }, [matchFrame, coverPhoto]);
 
   return (
     <article className={`group flex h-full flex-col animate-fade-up ${delayClass}`}>
@@ -319,7 +325,7 @@ export function ProductCard({ product, index = 0, priority = false }: ProductCar
         {...preview.handlers}
       >
         <Link
-          href={`/product/${product.slug}`}
+          href={href}
           className="absolute inset-0"
           aria-label={product.name}
           draggable={false}
@@ -355,6 +361,7 @@ export function ProductCard({ product, index = 0, priority = false }: ProductCar
         {pickerOpen ? (
           <QuickSizePicker
             product={product}
+            initialColor={color}
             onClose={closePicker}
             onPick={(size, color) => {
               addLine(size, color, frameRef.current);
@@ -389,10 +396,10 @@ export function ProductCard({ product, index = 0, priority = false }: ProductCar
           />
         </div>
       </div>
-      {detailsOpen ? <ProductQuickView product={product} onClose={closeDetails} /> : null}
-      <Link href={`/product/${product.slug}`} className="mt-3 flex flex-1 flex-col">
+      {detailsOpen ? <ProductQuickView product={product} initialColor={color} onClose={closeDetails} /> : null}
+      <Link href={href} className="mt-3 flex flex-1 flex-col">
         <span className="inline-flex w-fit max-w-full truncate rounded-full bg-[var(--sage-tint)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--sage-deep)]">
-          {product.color}
+          {color || product.color}
         </span>
         {product.brand ? (
           <span className="mt-2 block truncate text-[12px] font-semibold uppercase tracking-[0.14em] text-[var(--foreground)]">

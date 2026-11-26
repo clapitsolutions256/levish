@@ -23,7 +23,8 @@ const categorySlugs = categories.map((c) => c.slug);
 // `search` is the name used in page titles for Google when it differs from the heading;
 // `womenOnly` styles are titled "for Women" rather than "for Men & Women"; `lead` names the product shown first.
 const LINGERIE_LEAD = "seamless-crisscross-back-push-up-bra-comfortable-breathable";
-const stylePages: Record<string, { heading: string; subcategory: string; search?: string; womenOnly?: boolean; lead?: string }> = {
+// `byColour` shows a card per colour, while a range is one product in many colours.
+const stylePages: Record<string, { heading: string; subcategory: string; search?: string; womenOnly?: boolean; lead?: string; byColour?: boolean }> = {
   undergarments: { heading: "Lingerie", subcategory: "undergarments", search: "Lingerie & Undergarments", womenOnly: true, lead: LINGERIE_LEAD },
   lingerie: { heading: "Lingerie", subcategory: "undergarments", search: "Lingerie & Undergarments", womenOnly: true, lead: LINGERIE_LEAD },
   bodysuits: { heading: "Bodysuits", subcategory: "bodysuit", womenOnly: true },
@@ -40,7 +41,8 @@ const stylePages: Record<string, { heading: string; subcategory: string; search?
   trouser: { heading: "Trousers", subcategory: "trouser" },
   jeans: { heading: "Jeans", subcategory: "jeans" },
   "polos-and-tees": { heading: "Polo's & Tees", subcategory: "Polos & Tees" },
-  outfits: { heading: "Outfits", subcategory: "Outfits", womenOnly: true },
+  // One set in seven colours for now; back to one card per product once there are more sets.
+  outfits: { heading: "Outfits", subcategory: "Outfits", womenOnly: true, byColour: true },
 };
 
 const styleCanonical: Record<string, string> = {
@@ -181,6 +183,7 @@ function StylePage({
   list,
   gender,
   lead,
+  byColour,
 }: {
   heading: string;
   path: string;
@@ -188,6 +191,7 @@ function StylePage({
   list: Product[];
   gender: Gender | null;
   lead?: string;
+  byColour?: boolean;
 }) {
   // The page's lead product comes first, then sale pieces; everything else keeps its newest-first order.
   const shown = (gender ? list.filter((product) => forGender(product, gender)) : list).toSorted(
@@ -207,6 +211,7 @@ function StylePage({
       <ProductList
         products={shown}
         heading={title}
+        byColour={byColour}
         empty={
           gender
             ? {
@@ -239,6 +244,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
         list={products.filter((product) => sameType(product.subcategory, style.subcategory))}
         gender={genderFilter}
         lead={style.lead}
+        byColour={style.byColour}
       />
     );
   }
