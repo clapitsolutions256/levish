@@ -111,7 +111,6 @@ export default async function HomePage() {
       count: catalog.filter(onSale).length,
       links: [
         { label: "New in", href: "/women?filter=new" },
-        { label: "Deals", href: "/deals" },
       ],
       pieces: pieces(sectionPieces(catalog, (product) => onSale(product) && !isLingerie(product))),
       tone: "paper",

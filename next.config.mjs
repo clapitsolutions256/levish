@@ -34,6 +34,8 @@ const nextConfig = {
         }))
       ),
       { source: "/shoes/:gender(women|men)", destination: "/shoes?gender=:gender", permanent: true },
+      // The Deals page was taken down; old links land on the sale.
+      { source: "/deals", destination: "/sale", permanent: true },
       // The shoe post went when shoes left the shop.
       { source: "/blog/the-shoe-that-finishes-the-outfit", destination: "/blog", permanent: true },
       // Bodysuits and co-ord sets are listed under Lingerie now.
