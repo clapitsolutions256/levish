@@ -19,6 +19,9 @@ export const COURIER_STATUS_LABELS: Record<string, string> = {
   DELETED: "Booking deleted",
 };
 
+/** Parcel statuses where the courier waits for us to say re-attempt or return. */
+export const NEEDS_ADVICE = ["UNDELIVERED", "SHIPPER_ADVISE"];
+
 /** A status code as words; tracking events already come in the courier's own words and stay as they are. */
 export function courierStatusLabel(status?: string | null) {
   if (!status) return "";

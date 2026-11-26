@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useCallback, useMemo } from "react";
+import { Fragment, useState, useCallback, useMemo } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   useGetOrdersQuery,
+  useGetStatsQuery,
   useUpdateOrderStatusMutation,
   useDeleteOrderMutation,
   useBulkUpdateStatusMutation,
@@ -12,6 +13,7 @@ import {
 } from "@/store/ordersApi";
 import { StatusBadge } from "@/components/admin/StatusBadge";
 import { ORDER_STATUSES, courierStatusLabel } from "@/lib/orderStatuses";
+import { Advice } from "@/components/admin/ShipmentPanel";
 import { OrdersCalendar, dayKey, formatDayLabel, shiftDay } from "@/components/admin/OrdersCalendar";
 
 function formatPrice(price: number) {
@@ -28,7 +30,9 @@ function formatDate(dateStr: string) {
   });
 }
 
-const ALL_STATUSES = ["all", ...ORDER_STATUSES];
+// "undelivered" isn't an order status: it's shipped orders whose parcel the courier couldn't deliver
+// and is waiting on us to re-attempt or return. It sits right after "shipped".
+const ALL_STATUSES = ["all", ...ORDER_STATUSES.flatMap((status) => (status === "shipped" ? [status, "undelivered"] : [status]))];
 const STATUS_OPTIONS = ORDER_STATUSES;
 
 export default function OrdersPage() {
@@ -46,6 +50,10 @@ export default function OrdersPage() {
   const [selectedDay, setSelectedDay] = useState<string | null>(initialDay && /^\d{4}-\d{2}-\d{2}$/.test(initialDay) ? initialDay : null);
   const [showCalendar, setShowCalendar] = useState(Boolean(selectedDay));
 
+  const { data: stats } = useGetStatsQuery(undefined, { refetchOnMountOrArgChange: true });
+  const countFor = (status: string) =>
+    status === "all" ? stats?.totalOrders : status === "undelivered" ? stats?.undelivered : (stats?.statusCounts?.[status] ?? 0);
+  const undeliveredTab = statusFilter === "undelivered";
   const { data: allOrders, isLoading, isFetching } = useGetOrdersQuery({
     status: statusFilter,
     search: debouncedSearch,
@@ -154,8 +162,8 @@ export default function OrdersPage() {
         </div>
       </div>
 
-      <div className="flex flex-col sm:flex-row gap-3 mb-4">
-        <div className="relative flex-1 max-w-md">
+      <div className="flex flex-col 2xl:flex-row gap-3 mb-4">
+        <div className="relative flex-1 w-full max-w-md">
           <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--accent)]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
           </svg>
@@ -168,19 +176,34 @@ export default function OrdersPage() {
           />
         </div>
         <div className="flex flex-wrap gap-1.5">
-          {ALL_STATUSES.map((s) => (
-            <button
-              key={s}
-              onClick={() => setStatusFilter(s)}
-              className={`px-3 py-2 rounded-lg text-xs font-semibold capitalize transition-colors ${
-                statusFilter === s
-                  ? "bg-[var(--accent)] text-white"
-                  : "bg-white text-gray-600 border border-gray-200 hover:bg-gray-50"
-              }`}
-            >
-              {s}
-            </button>
-          ))}
+          {ALL_STATUSES.map((s) => {
+            const count = countFor(s);
+            const alert = s === "undelivered" && Boolean(count);
+            return (
+              <button
+                key={s}
+                onClick={() => setStatusFilter(s)}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold capitalize transition-colors ${
+                  statusFilter === s
+                    ? "bg-[var(--accent)] text-white"
+                    : alert
+                      ? "bg-orange-50 text-orange-800 border border-orange-200 hover:bg-orange-100"
+                      : "bg-white text-gray-600 border border-gray-200 hover:bg-gray-50"
+                }`}
+              >
+                {s}
+                {count !== undefined ? (
+                  <span
+                    className={`min-w-5 rounded-full px-1.5 py-0.5 text-[10px] leading-none ${
+                      statusFilter === s ? "bg-white/25 text-white" : alert ? "bg-orange-500 text-white" : "bg-gray-100 text-gray-500"
+                    }`}
+                  >
+                    {count}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -295,8 +318,8 @@ export default function OrdersPage() {
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {orders.map((order) => (
+                  <Fragment key={order._id}>
                   <tr
-                    key={order._id}
                     className={`hover:bg-amber-50/30 transition-colors ${isFetching ? "opacity-60" : ""} ${
                       selectedOrders.has(order._id) ? "bg-amber-50/40" : ""
                     }`}
@@ -368,6 +391,16 @@ export default function OrdersPage() {
                       </div>
                     </td>
                   </tr>
+                  {undeliveredTab && order.shipment ? (
+                    // The courier's reason and the re-attempt / return choice, right under the order.
+                    <tr className="border-t-0">
+                      <td />
+                      <td colSpan={8} className="px-4 pb-4 pt-0">
+                        <Advice order={order} compact />
+                      </td>
+                    </tr>
+                  ) : null}
+                  </Fragment>
                 ))}
               </tbody>
             </table>

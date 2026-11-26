@@ -136,3 +136,50 @@ export async function labelsPdf(trackingNumbers: string[], paper: "a4" | "therma
   }
   return response.arrayBuffer();
 }
+
+export type FlashipAdvice = "REATTEMPT" | "RETURN" | "HOLD";
+
+// The courier only takes advice on a parcel once it has opened a ticket for it (it shows in the
+// advice queue). Advice sent before that is recorded at Flaship as failed and answered "Unsuccessful".
+
+export type FlashipAdviceCheck = {
+  eligible: boolean;
+  in_queue: boolean;
+  shipper_advice_submitted: boolean;
+  courier_reason: string | null;
+  message: string;
+};
+
+/** Whether the courier is waiting for advice on this parcel right now. */
+export function checkAdvice(trackingNumber: string) {
+  return json<FlashipAdviceCheck>(`/advice/check/?tracking_number=${encodeURIComponent(trackingNumber)}`);
+}
+
+export type FlashipAdviceQueueItem = { tracking_number: string; courier_reason: string | null; shipper_advice_submitted: boolean };
+export type FlashipAdviceHistoryItem = {
+  tracking_number: string;
+  status: string;
+  remarks: string | null;
+  api_success: boolean;
+  created_at: string;
+};
+
+/** Parcels the couriers are waiting on us for, and the advice already sent (newest first). */
+export async function adviceQueue() {
+  const [pending, history] = await Promise.all([
+    json<{ results: FlashipAdviceQueueItem[] }>("/advice/pending/"),
+    json<{ results: FlashipAdviceHistoryItem[] }>("/advice/history/"),
+  ]);
+  return { pending: pending.results ?? [], history: history.results ?? [] };
+}
+
+/** Tells the courier what to do with a parcel it couldn't deliver: try again, send it back, or hold it. */
+export function submitAdvice(
+  trackingNumber: string,
+  advice: { status: FlashipAdvice; reason?: string; remarks?: string; address?: string; phone?: string }
+) {
+  return json<{ success?: boolean; message?: string }>("/advice/", {
+    method: "POST",
+    body: JSON.stringify({ tracking_number: trackingNumber, ...advice }),
+  });
+}

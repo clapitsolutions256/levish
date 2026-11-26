@@ -6,11 +6,13 @@ import {
   useGetFlashipOptionsQuery,
   useRefreshShipmentMutation,
   useRemoveShipmentMutation,
+  useAdviseShipmentMutation,
+  useGetFlashipAdviceQuery,
   type Order,
 } from "@/store/ordersApi";
 import { apiError } from "@/store/apiError";
 import { API_BASE_URL } from "@/lib/config";
-import { courierStatusLabel } from "@/lib/orderStatuses";
+import { courierStatusLabel, NEEDS_ADVICE } from "@/lib/orderStatuses";
 
 const field = "w-full px-3 py-2 rounded-lg border border-gray-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/30";
 const label = "block text-xs font-medium text-gray-500 mb-1";
@@ -29,10 +31,14 @@ const statusTone: Record<string, string> = {
   CANCELLED: "bg-gray-100 text-gray-700",
 };
 
+// Flaship's event times are already Pakistan time, without a zone ("2026-11-25 15:00:00").
+function toDate(value: string) {
+  return new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(value) ? value : `${value.replace(" ", "T")}+05:00`);
+}
+
 function when(value: string | null | undefined) {
   if (!value) return "";
-  // Flaship's event times are already Pakistan time, without a zone ("2026-11-25 15:00:00").
-  const date = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(value) ? value : `${value.replace(" ", "T")}+05:00`);
+  const date = toDate(value);
   if (Number.isNaN(date.getTime())) return value;
   return date.toLocaleString("en-PK", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Karachi" });
 }
@@ -120,6 +126,8 @@ function Tracking({ order }: { order: Order }) {
         </ol>
       ) : null}
 
+      {NEEDS_ADVICE.includes(shipment.status) ? <Advice order={order} /> : null}
+
       <p className="mt-3 text-xs text-gray-400">
         {shipment.checkedAt ? `Last checked ${when(shipment.checkedAt)}. ` : "Not checked yet. "}
         Checked by itself every 20 minutes; the order status follows the parcel.
@@ -169,6 +177,133 @@ function Tracking({ order }: { order: Order }) {
         )}
       </div>
       {message ? <p className="mt-3 text-sm text-green-700">{message}</p> : null}
+      {error ? <p className="mt-3 text-sm text-red-600">{error}</p> : null}
+    </div>
+  );
+}
+
+/** The courier couldn't deliver: send it out again (optionally to a corrected address or phone), or have it brought back. */
+export function Advice({ order, compact = false }: { order: Order; compact?: boolean }) {
+  const [advise, { isLoading }] = useAdviseShipmentMutation();
+  const [action, setAction] = useState<"" | "REATTEMPT" | "RETURN">("");
+  const [remarks, setRemarks] = useState("");
+  // Filled with what the parcel was booked to; only sent to the courier if it's changed.
+  const bookedAddress = [order.deliveryAddress.address, order.deliveryAddress.apartment, order.deliveryAddress.state].filter(Boolean).join(", ");
+  const bookedPhone = order.deliveryAddress.phone ?? "";
+  const [address, setAddress] = useState(bookedAddress);
+  const [phone, setPhone] = useState(bookedPhone);
+  const [sent, setSent] = useState("");
+  const [error, setError] = useState("");
+
+  const send = async () => {
+    if (!action) return;
+    setError("");
+    try {
+      const result = await advise({
+        id: order._id,
+        action,
+        remarks,
+        address: address.trim() !== bookedAddress.trim() ? address : "",
+        phone: phone.replace(/\D/g, "") !== bookedPhone.replace(/\D/g, "") ? phone : "",
+      }).unwrap();
+      setSent(result.message);
+      setAction("");
+    } catch (err) {
+      setError(apiError(err, "Couldn't send it to the courier."));
+    }
+  };
+
+  // Only parcels in the courier's advice queue can take a re-attempt or return.
+  const { data: queue, isError: queueUnknown } = useGetFlashipAdviceQuery(undefined, { pollingInterval: 5 * 60 * 1000 });
+  const cn = order.shipment?.trackingNumber ?? "";
+  const ticket = queue?.pending.find((item) => item.trackingNumber === cn);
+  const last = queue?.last[cn];
+  const box = compact ? "" : "mt-4 ";
+
+  if (sent) {
+    return (
+      <div className={`${box}rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800`}>
+        {sent} The status updates here once the courier acts on it.
+      </div>
+    );
+  }
+
+  if (!queue && !queueUnknown) {
+    return <div className={`${box}rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-500`}>Checking with the courier…</div>;
+  }
+
+  if (queue && !ticket) {
+    // Not waiting on us: either advice already went in, or the courier hasn't opened a ticket yet.
+    const sentOk = last?.ok;
+    return (
+      <div className={`${box}rounded-lg border px-4 py-3 text-sm ${sentOk ? "border-green-200 bg-green-50 text-green-800" : "border-gray-200 bg-gray-50 text-gray-600"}`}>
+        <p className="font-medium">Courier says: {order.shipment?.liveStatus || courierStatusLabel(order.shipment?.status)}</p>
+        <p className="mt-0.5 text-xs">
+          {sentOk
+            ? `${last.status === "RETURN" ? "Return" : "Re-attempt"} sent to the courier on ${when(last.at)}${last.remarks ? ` ("${last.remarks}")` : ""}. Waiting for the courier to act on it.`
+            : "The courier hasn't asked for advice on this parcel yet, so a re-attempt or return can't be sent right now. It usually tries again by itself; the buttons appear here once it asks."}
+          {last && !last.ok ? ` An earlier ${last.status === "RETURN" ? "return" : "re-attempt"} sent on ${when(last.at)} was not accepted.` : ""}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`${box}rounded-lg border border-orange-200 bg-orange-50 p-4`}>
+      <p className="text-sm font-semibold text-orange-900">
+        The courier is waiting for your advice{ticket?.reason ? `: ${ticket.reason}` : order.shipment?.liveStatus ? `: ${order.shipment.liveStatus}` : "."}
+      </p>
+      <p className="mt-0.5 text-xs text-orange-800">Call the customer first, then send it out again or have it returned.</p>
+
+      {!action ? (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button onClick={() => setAction("REATTEMPT")} className="px-4 py-2 text-sm font-medium text-white bg-[var(--accent)] rounded-lg hover:bg-[var(--accent-hover)]">
+            Re-attempt delivery
+          </button>
+          <button onClick={() => setAction("RETURN")} className="px-4 py-2 text-sm font-medium text-red-700 bg-white border border-red-200 rounded-lg hover:bg-red-50">
+            Return to me
+          </button>
+        </div>
+      ) : (
+        <div className="mt-3 space-y-3">
+          {action === "REATTEMPT" ? (
+            <>
+              <div>
+                <label className={label}>Address ({order.deliveryAddress.city}) — change it if the customer gave a better one</label>
+                <input value={address} onChange={(e) => setAddress(e.target.value)} className={field} />
+              </div>
+              <div>
+                <label className={label}>Phone for the rider — change it if the customer gave another number</label>
+                <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" className={field} />
+              </div>
+            </>
+          ) : (
+            <p className="text-sm text-red-700">The parcel will come back to your pickup address. This can&apos;t be undone from here.</p>
+          )}
+          <div>
+            <label className={label}>Note for the courier (optional)</label>
+            <input
+              value={remarks}
+              onChange={(e) => setRemarks(e.target.value)}
+              placeholder={action === "REATTEMPT" ? "e.g. Customer confirmed, call before coming, near the main bazaar" : "e.g. Customer refused / duplicate parcel"}
+              maxLength={250}
+              className={field}
+            />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={send}
+              disabled={isLoading}
+              className={`px-4 py-2 text-sm font-semibold text-white rounded-lg disabled:opacity-50 ${action === "RETURN" ? "bg-red-500 hover:bg-red-600" : "bg-[var(--accent)] hover:bg-[var(--accent-hover)]"}`}
+            >
+              {isLoading ? "Sending…" : action === "RETURN" ? "Yes, return it" : "Send re-attempt"}
+            </button>
+            <button onClick={() => setAction("")} disabled={isLoading} className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-200 rounded-lg">
+              Back
+            </button>
+          </div>
+        </div>
+      )}
       {error ? <p className="mt-3 text-sm text-red-600">{error}</p> : null}
     </div>
   );

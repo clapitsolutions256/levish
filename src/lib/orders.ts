@@ -1,3 +1,4 @@
+import { NEEDS_ADVICE, UNSOLD_STATUSES } from "@/lib/orderStatuses";
 import { getSupabase } from "@/lib/supabase";
 
 export type OrderItem = {
@@ -103,7 +104,10 @@ export function toOrder(row: OrderRow) {
 export async function listOrders(filter?: { status?: string | null; search?: string | null }) {
   const supabase = getSupabase();
   let query = supabase.from("orders").select(ORDER_SELECT).order("created_at", { ascending: false });
-  if (filter?.status && filter.status !== "all") {
+  if (filter?.status === "undelivered") {
+    // Not a status of its own: orders whose parcel the courier couldn't deliver and is waiting on us for.
+    query = query.in("courier_status", NEEDS_ADVICE).not("status", "in", `(${UNSOLD_STATUSES.join(",")})`);
+  } else if (filter?.status && filter.status !== "all") {
     query = query.eq("status", filter.status);
   }
   const search = filter?.search?.trim();

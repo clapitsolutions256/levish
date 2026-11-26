@@ -55,6 +55,12 @@ export interface Shipment {
   checkedAt: string | null;
 }
 
+/** Parcels a courier is waiting on us for, and the last advice sent per parcel (by CN). */
+export interface FlashipAdviceState {
+  pending: { trackingNumber: string; reason: string }[];
+  last: Record<string, { status: string; ok: boolean; at: string; remarks: string }>;
+}
+
 export interface FlashipOptions {
   configured: boolean;
   pickups?: { id: number; name: string; city: string; isDefault: boolean }[];
@@ -80,6 +86,8 @@ export interface OrderStats {
   totalOrders: number;
   revenue: number;
   statusCounts: Record<string, number>;
+  /** Orders whose parcel the courier couldn't deliver and is waiting on us for. */
+  undelivered?: number;
 }
 
 export interface Customer {
@@ -156,7 +164,7 @@ export interface AnalyticsData {
 export const ordersApi = createApi({
   reducerPath: "ordersApi",
   baseQuery: adminBaseQuery,
-  tagTypes: ["Order", "Stats", "Customer", "Analytics"],
+  tagTypes: ["Order", "Stats", "Customer", "Analytics", "Advice"],
   refetchOnFocus: true,
   refetchOnReconnect: true,
   keepUnusedDataFor: 120,
@@ -248,6 +256,14 @@ export const ordersApi = createApi({
       query: (id) => ({ url: `/orders/${id}/shipment/refresh`, method: "POST" }),
       invalidatesTags: ["Order", "Stats"],
     }),
+    getFlashipAdvice: builder.query<FlashipAdviceState, void>({
+      query: () => "/flaship/advice",
+      providesTags: ["Advice"],
+    }),
+    adviseShipment: builder.mutation<{ message: string }, { id: string; action: "REATTEMPT" | "RETURN"; remarks?: string; address?: string; phone?: string }>({
+      query: ({ id, ...body }) => ({ url: `/orders/${id}/shipment/advice`, method: "POST", body }),
+      invalidatesTags: ["Order", "Stats", "Advice"],
+    }),
     removeShipment: builder.mutation<{ message: string }, { id: string; cancel: boolean }>({
       query: ({ id, cancel }) => ({ url: `/orders/${id}/shipment${cancel ? "?cancel=1" : ""}`, method: "DELETE" }),
       invalidatesTags: ["Order"],
@@ -297,6 +313,8 @@ export const {
   useBookShipmentMutation,
   useRefreshShipmentMutation,
   useRemoveShipmentMutation,
+  useAdviseShipmentMutation,
+  useGetFlashipAdviceQuery,
   useGetCustomersQuery,
   useGetCustomerQuery,
   useGetAnalyticsQuery,

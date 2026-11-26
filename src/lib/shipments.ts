@@ -1,6 +1,6 @@
 import { getSupabase } from "@/lib/supabase";
 import { setOrdersStatus } from "@/lib/orderStatus";
-import { createBooking, cancelShipment, trackShipment, FlashipError, flashipConfigured, type FlashipTracking } from "@/lib/flaship";
+import { createBooking, cancelShipment, checkAdvice, submitAdvice, trackShipment, FlashipError, flashipConfigured, type FlashipTracking } from "@/lib/flaship";
 
 // An order booked with Flaship keeps its CN and courier status. Tracking it moves the order's own
 // status forward (never back, and never out of cancelled), so the admin stops updating it by hand.
@@ -191,6 +191,47 @@ export async function removeShipment(orderId: string, cancelBooking: boolean) {
     .eq("id", orderId);
   if (error) throw error;
   return row.courier_tracking;
+}
+
+export type AdviceForm = { action: "REATTEMPT" | "RETURN"; remarks?: string; address?: string; phone?: string };
+
+/** Sends the courier a re-attempt or return for an undelivered parcel, and notes it on the order. */
+export async function adviseShipment(orderId: string, form: AdviceForm) {
+  const row = await shipmentRow(orderId);
+  if (!row?.courier_tracking) throw new FlashipError("This order hasn't been booked with a courier yet.", 400);
+  const remarks = form.remarks?.trim() || undefined;
+  const address = form.action === "REATTEMPT" ? form.address?.trim() || undefined : undefined;
+  const phone = form.action === "REATTEMPT" && form.phone?.trim() ? localPhone(form.phone) : undefined;
+
+  // Sent before the courier asks, it only comes back "Unsuccessful"; say why instead.
+  const check = await checkAdvice(row.courier_tracking);
+  if (check.shipper_advice_submitted) throw new FlashipError("Advice for this parcel has already been sent to the courier.", 409);
+  if (!check.eligible) {
+    throw new FlashipError(
+      "The courier hasn't asked for advice on this parcel yet, so it can't take a re-attempt or return right now. It usually tries again by itself; the buttons work once it opens a ticket.",
+      409
+    );
+  }
+
+  const result = await submitAdvice(row.courier_tracking, {
+    status: form.action,
+    // What Flaship's own advice screen sends for a re-attempt; the courier accepts it.
+    reason: form.action === "REATTEMPT" ? "customer_requested" : undefined,
+    remarks: remarks || (form.action === "REATTEMPT" ? "Re-attempt delivery" : "Return to shipper"),
+    address,
+    phone,
+  });
+
+  const what = form.action === "REATTEMPT" ? "Re-attempt" : "Return";
+  const details = [remarks && `remarks: ${remarks}`, address && `new address: ${address}`, phone && `new phone: ${phone}`].filter(Boolean).join("; ");
+  // A record of what was asked, so nobody sends it twice or wonders later why the parcel came back.
+  const { error } = await getSupabase()
+    .from("order_notes")
+    .insert({ order_id: orderId, text: `${what} requested from the courier for CN ${row.courier_tracking}${details ? ` (${details})` : ""}.` });
+  if (error) console.warn("Couldn't note the courier advice:", error.message);
+
+  await refreshShipment(orderId).catch(() => null);
+  return result?.message || (form.action === "REATTEMPT" ? "Re-attempt sent to the courier." : "Return sent to the courier.");
 }
 
 // One sync at a time per server, and not more often than every few minutes.
