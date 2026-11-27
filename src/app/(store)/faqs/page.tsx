@@ -28,7 +28,7 @@ const faqs = [
   },
   {
     q: "What is your return and exchange policy?",
-    a: "You can return or exchange most unused items within 14 days of delivery. See our Returns / Exchanges page for full details and steps.",
+    a: "You can request an exchange or return within 7 days of delivery for unused items with tags and packaging intact. Exchanges carry double delivery charges, and change-of-mind returns are refunded at 70% of the product price. Damaged, defective or incorrect items are replaced or refunded in full. See our Exchange & Return Policy page for the details.",
     icon: "M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15",
   },
   {
