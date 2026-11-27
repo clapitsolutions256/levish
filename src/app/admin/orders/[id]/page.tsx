@@ -11,9 +11,9 @@ import {
   useAddOrderNoteMutation,
   useDeleteOrderNoteMutation,
 } from "@/store/ordersApi";
-import { StatusBadge } from "@/components/admin/StatusBadge";
+import { StatusBadge, statusTone } from "@/components/admin/StatusBadge";
 import { downloadShippingLabel } from "@/lib/shippingLabel";
-import { ORDER_STATUSES } from "@/lib/orderStatuses";
+import { ORDER_STATUSES, orderStatusLabel } from "@/lib/orderStatuses";
 import { ShipmentPanel } from "@/components/admin/ShipmentPanel";
 
 function formatPrice(price: number) {
@@ -36,7 +36,7 @@ const STATUS_OPTIONS = ORDER_STATUSES;
 const STATUS_FLOW = [
   { key: "pending", label: "Pending", color: "bg-yellow-400" },
   { key: "confirmed", label: "Confirmed", color: "bg-blue-400" },
-  { key: "processing", label: "Processing", color: "bg-indigo-400" },
+  { key: "processing", label: orderStatusLabel("processing"), color: "bg-indigo-400" },
   { key: "shipped", label: "Shipped", color: "bg-purple-400" },
   { key: "delivered", label: "Delivered", color: "bg-green-400" },
 ];
@@ -226,11 +226,12 @@ export default function OrderDetailPage({
             value={order.status}
             disabled={isUpdating}
             onChange={(e) => handleStatusChange(e.target.value)}
-            className="px-4 py-2.5 rounded-lg border border-gray-200 bg-white text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-500/30 cursor-pointer"
+            data-status-picker
+            className={`px-4 py-2.5 rounded-lg border border-transparent text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500/30 cursor-pointer ${statusTone(order.status)}`}
           >
             {STATUS_OPTIONS.map((s) => (
-              <option key={s} value={s}>
-                {s.charAt(0).toUpperCase() + s.slice(1)}
+              <option key={s} value={s} className="bg-white text-gray-900">
+                {orderStatusLabel(s)}
               </option>
             ))}
           </select>

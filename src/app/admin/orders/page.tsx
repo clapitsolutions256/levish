@@ -11,8 +11,8 @@ import {
   useBulkUpdateStatusMutation,
   useLazyExportOrdersQuery,
 } from "@/store/ordersApi";
-import { StatusBadge } from "@/components/admin/StatusBadge";
-import { ORDER_STATUSES, courierStatusLabel } from "@/lib/orderStatuses";
+import { StatusBadge, statusTone } from "@/components/admin/StatusBadge";
+import { ORDER_STATUSES, courierStatusLabel, orderStatusLabel } from "@/lib/orderStatuses";
 import { Advice } from "@/components/admin/ShipmentPanel";
 import { OrdersCalendar, dayKey, formatDayLabel, shiftDay } from "@/components/admin/OrdersCalendar";
 
@@ -191,7 +191,7 @@ export default function OrdersPage() {
                       : "bg-white text-gray-600 border border-gray-200 hover:bg-gray-50"
                 }`}
               >
-                {s}
+                {orderStatusLabel(s)}
                 {count !== undefined ? (
                   <span
                     className={`min-w-5 rounded-full px-1.5 py-0.5 text-[10px] leading-none ${
@@ -263,7 +263,7 @@ export default function OrdersPage() {
           >
             <option value="">Set status…</option>
             {STATUS_OPTIONS.map((s) => (
-              <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>
+              <option key={s} value={s}>{orderStatusLabel(s)}</option>
             ))}
           </select>
           <button
@@ -351,10 +351,11 @@ export default function OrdersPage() {
                         value={order.status}
                         disabled={isUpdating}
                         onChange={(e) => handleStatusChange(order._id, e.target.value)}
-                        className="text-xs font-semibold capitalize rounded-lg border border-gray-200 bg-white px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-amber-500/30 cursor-pointer"
+                        data-status-picker
+                        className={`text-xs font-semibold capitalize rounded-full border border-transparent px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-amber-500/30 cursor-pointer ${statusTone(order.status)}`}
                       >
                         {STATUS_OPTIONS.map((s) => (
-                          <option key={s} value={s}>{s}</option>
+                          <option key={s} value={s} className="bg-white text-gray-900">{orderStatusLabel(s)}</option>
                         ))}
                       </select>
                       {order.shipment ? (

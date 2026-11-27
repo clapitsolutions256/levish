@@ -2,6 +2,15 @@
 
 export const ORDER_STATUSES = ["pending", "confirmed", "processing", "shipped", "delivered", "returned", "cancelled"] as const;
 
+// What the admin calls each status. "processing" is shown as Booked: an order reaches it when the
+// parcel is booked with the courier. Statuses without an entry show their own name, capitalised.
+const ORDER_STATUS_LABELS: Record<string, string> = { processing: "Booked" };
+
+/** An order status as the admin shows it, e.g. "processing" → "Booked". */
+export function orderStatusLabel(status: string) {
+  return ORDER_STATUS_LABELS[status] ?? status.charAt(0).toUpperCase() + status.slice(1);
+}
+
 /** Statuses that don't count as a sale: no revenue, no pieces sold. */
 export const UNSOLD_STATUSES = ["cancelled", "returned"];
 

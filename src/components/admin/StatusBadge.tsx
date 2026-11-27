@@ -1,3 +1,5 @@
+import { orderStatusLabel } from "@/lib/orderStatuses";
+
 const styles: Record<string, string> = {
   pending: "bg-yellow-100 text-yellow-800",
   confirmed: "bg-blue-100 text-blue-800",
@@ -8,14 +10,17 @@ const styles: Record<string, string> = {
   cancelled: "bg-red-100 text-red-800",
 };
 
+/** The badge colours for a status, so a status picker can wear the same colour as the badge. */
+export function statusTone(status: string) {
+  return styles[status] || "bg-gray-100 text-gray-800";
+}
+
 export function StatusBadge({ status }: { status: string }) {
   return (
     <span
-      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold capitalize ${
-        styles[status] || "bg-gray-100 text-gray-800"
-      }`}
+      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold capitalize ${statusTone(status)}`}
     >
-      {status}
+      {orderStatusLabel(status)}
     </span>
   );
 }
