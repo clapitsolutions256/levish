@@ -122,7 +122,7 @@ export async function bookShipment(orderId: string, form: BookingForm) {
   if (order.courier_tracking) throw new FlashipError(`Already booked under CN ${order.courier_tracking}.`, 409);
 
   const quantity = (order.order_items ?? []).reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
-  const booking = await createBooking({
+  const parcel = {
     pickup_id: form.pickupId,
     courier_code: form.courierCode,
     service_type: form.serviceType,
@@ -136,8 +136,18 @@ export async function bookShipment(orderId: string, form: BookingForm) {
     consignee_address: [order.address, order.apartment, order.state].filter(Boolean).join(", "),
     consignee_city: form.city,
     special_instruction: form.instructions?.trim() || undefined,
-    external_ref_no: order.id.slice(-6).toUpperCase(),
-  });
+  };
+  // Flaship books every shop's parcels through the same courier accounts, so a bare order number
+  // ("721740") can already be taken by another shop. "LV" marks it as Levish's; if the courier
+  // still has it (a cancelled booking keeps its reference), one retry adds a short suffix.
+  const reference = `LV${order.id.slice(-6).toUpperCase()}`;
+  let booking;
+  try {
+    booking = await createBooking({ ...parcel, external_ref_no: reference });
+  } catch (err) {
+    if (!(err instanceof FlashipError) || !/reference.*already exists/i.test(err.message)) throw err;
+    booking = await createBooking({ ...parcel, external_ref_no: `${reference}-${Date.now().toString(36).slice(-4).toUpperCase()}` });
+  }
   if (!booking?.tracking_number) throw new FlashipError("Flaship booked the parcel but sent no tracking number. Check Flaship's orders page.");
 
   return saveTrackingNumber(order.id, booking.tracking_number, booking.courier_code || form.courierCode, booking.status || "BOOKED");

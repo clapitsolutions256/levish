@@ -464,7 +464,7 @@ function BookingForm({ order }: { order: Order }) {
           {booking ? "Booking…" : "Book with Flaship"}
         </button>
         <span className="text-xs text-gray-400">
-          Sent: {order.deliveryAddress.firstName} {order.deliveryAddress.lastName}, {order.deliveryAddress.phone}, the address above, reference {order._id.slice(-6).toUpperCase()}.
+          Sent: {order.deliveryAddress.firstName} {order.deliveryAddress.lastName}, {order.deliveryAddress.phone}, the address above, reference LV{order._id.slice(-6).toUpperCase()}.
         </span>
       </div>
 
