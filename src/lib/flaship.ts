@@ -28,9 +28,14 @@ function errorMessage(body: unknown, fallback: string): string {
         .join("; ");
     }
   }
-  // Field errors can also come back at the top level ({"consignee_city": ["..."]}).
-  const fields = Object.entries(data).filter(([key, value]) => key !== "success" && Array.isArray(value));
-  if (fields.length) return fields.map(([field, problem]) => `${field}: ${(problem as unknown[]).join(" ")}`).join("; ");
+  // Field errors can also come back at the top level, as a list ({"consignee_city": ["..."]})
+  // or as one line ({"pickup_id": "Active pickup not found for this merchant company."}).
+  const fields = Object.entries(data).filter(
+    ([key, value]) => key !== "success" && (Array.isArray(value) || (typeof value === "string" && value.trim()))
+  );
+  if (fields.length) {
+    return fields.map(([field, problem]) => `${field}: ${Array.isArray(problem) ? problem.map(String).join(" ") : problem}`).join("; ");
+  }
   return fallback;
 }
 
@@ -58,7 +63,11 @@ async function json<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await request(path, init);
   const body = await response.json().catch(() => null);
   if (!response.ok || (body && body.success === false)) {
-    throw new FlashipError(errorMessage(body, `Flaship answered ${response.status}.`), response.status >= 500 ? 502 : 400);
+    const fallback = `Flaship answered ${response.status}.`;
+    const message = errorMessage(body, fallback);
+    // An answer we can't read is logged whole, so the next one can be read.
+    if (message === fallback) console.warn("Flaship error body:", path, JSON.stringify(body)?.slice(0, 1000));
+    throw new FlashipError(message, response.status >= 500 ? 502 : 400);
   }
   return body as T;
 }
