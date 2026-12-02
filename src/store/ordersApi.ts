@@ -2,6 +2,8 @@ import { createApi } from "@reduxjs/toolkit/query/react";
 import { adminBaseQuery } from "./baseQuery";
 
 export interface OrderItem {
+  productId?: string;
+  color?: string;
   name: string;
   variant: string;
   price: number;
@@ -207,6 +209,14 @@ export const ordersApi = createApi({
       }),
       invalidatesTags: ["Order", "Stats", "Customer", "Analytics"],
     }),
+    editOrder: builder.mutation<{ message: string }, { id: string; expectedUpdatedAt: string; items: { productId?: string; originalIndex?: number; color: string; size: string; quantity: number }[] }>({
+      query: ({ id, ...body }) => ({ url: `/orders/${id}`, method: "PATCH", body }),
+      invalidatesTags: ["Order", "Stats", "Customer", "Analytics"],
+    }),
+    editOrderAddress: builder.mutation<{ message: string }, { id: string; expectedUpdatedAt: string; deliveryAddress: Order["deliveryAddress"] }>({
+      query: ({ id, ...body }) => ({ url: `/orders/${id}`, method: "PATCH", body }),
+      invalidatesTags: ["Order", "Customer"],
+    }),
 
     addOrderNote: builder.mutation<
       { message: string; note: OrderNote },
@@ -302,6 +312,8 @@ export const ordersApi = createApi({
 export const {
   useGetOrdersQuery,
   useGetOrderQuery,
+  useEditOrderMutation,
+  useEditOrderAddressMutation,
   useGetStatsQuery,
   useGetLatestOrdersQuery,
   useUpdateOrderStatusMutation,

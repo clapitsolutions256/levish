@@ -2,6 +2,8 @@ import { NEEDS_ADVICE, UNSOLD_STATUSES } from "@/lib/orderStatuses";
 import { getSupabase } from "@/lib/supabase";
 
 export type OrderItem = {
+  productId?: string;
+  color?: string;
   name: string;
   variant?: string;
   price: number;

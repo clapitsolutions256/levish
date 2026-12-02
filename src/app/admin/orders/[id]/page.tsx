@@ -15,6 +15,9 @@ import { StatusBadge, statusTone } from "@/components/admin/StatusBadge";
 import { downloadShippingLabel } from "@/lib/shippingLabel";
 import { ORDER_STATUSES, orderStatusLabel } from "@/lib/orderStatuses";
 import { ShipmentPanel } from "@/components/admin/ShipmentPanel";
+import { OrderItemsEditor } from "@/components/admin/OrderItemsEditor";
+import { OrderAddressEditor } from "@/components/admin/OrderAddressEditor";
+import { EDITABLE_ORDER_STATUSES } from "@/lib/orderEditing";
 
 function formatPrice(price: number) {
   return `Rs. ${price.toLocaleString()}`;
@@ -57,6 +60,8 @@ export default function OrderDetailPage({
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [noteText, setNoteText] = useState("");
   const [isLabelling, setIsLabelling] = useState(false);
+  const [editingItems, setEditingItems] = useState(false);
+  const [editingAddress, setEditingAddress] = useState(false);
 
   if (isLoading) {
     return (
@@ -97,6 +102,8 @@ export default function OrderDetailPage({
   };
 
   const currentStep = STATUS_FLOW.findIndex((s) => s.key === order.status);
+  // Items and address can change until the parcel is booked with the courier.
+  const canEdit = EDITABLE_ORDER_STATUSES.includes(order.status) && !order.shipment;
 
   return (
     <div className="p-6 lg:p-8 max-w-5xl">
@@ -267,7 +274,11 @@ export default function OrderDetailPage({
         </div>
 
         <div className="bg-white rounded-xl border border-gray-200 p-6">
-          <h2 className="text-sm font-semibold text-gray-700 uppercase tracking-wider mb-4">Delivery Address</h2>
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <h2 className="text-sm font-semibold text-gray-700 uppercase tracking-wider">Delivery Address</h2>
+            {!editingAddress && canEdit && <button type="button" onClick={() => setEditingAddress(true)} className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50">Edit address</button>}
+          </div>
+          {editingAddress ? <OrderAddressEditor order={order} onClose={() => setEditingAddress(false)} /> :
           <div className="text-sm text-gray-700 space-y-1">
             <p className="font-medium">{order.deliveryAddress.firstName} {order.deliveryAddress.lastName}</p>
             <p>{order.deliveryAddress.address}</p>
@@ -278,12 +289,16 @@ export default function OrderDetailPage({
               {order.deliveryAddress.postalCode && ` ${order.deliveryAddress.postalCode}`}
             </p>
             <p className="text-gray-500">{order.deliveryAddress.phone}</p>
-          </div>
+          </div>}
         </div>
       </div>
 
       <div className="bg-white rounded-xl border border-gray-200 p-6">
-        <h2 className="text-sm font-semibold text-gray-700 uppercase tracking-wider mb-4">Order Items</h2>
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <h2 className="text-sm font-semibold text-gray-700 uppercase tracking-wider">Order Items</h2>
+          {!editingItems && canEdit && <button type="button" onClick={() => setEditingItems(true)} className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white">Edit order</button>}
+        </div>
+        {editingItems ? <OrderItemsEditor order={order} onClose={() => setEditingItems(false)} /> : <>
         <div className="divide-y divide-gray-100">
           {order.orderItems.map((item, i) => (
             <div key={i} className="flex items-center justify-between py-3 first:pt-0 last:pb-0">
@@ -336,6 +351,7 @@ export default function OrderDetailPage({
             <span>{formatPrice(order.total)}</span>
           </div>
         </div>
+        </>}
       </div>
 
       <div className="bg-white rounded-xl border border-gray-200 p-6 mt-6">
