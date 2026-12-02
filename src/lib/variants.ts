@@ -74,8 +74,43 @@ export function isSold(product: { variants?: ProductVariant[] }) {
   return Boolean(product.variants?.length) && totalStock(product.variants) < 1;
 }
 
+/** Colors keep the order they were added in; sizes come back sorted (see sortSizes). */
 export function uniqueValues(variants: ProductVariant[], key: "size" | "color") {
-  return [...new Set(variants.map((variant) => variant[key]).filter(Boolean))];
+  const values = [...new Set(variants.map((variant) => variant[key]).filter(Boolean))];
+  return key === "size" ? sortSizes(values) : values;
+}
+
+const LETTER_SIZES = ["xxs", "xs", "s", "m", "l", "xl", "xxl", "xxxl", "4xl", "5xl"];
+const LETTER_ALIASES: Record<string, string> = { small: "s", medium: "m", large: "l", "extra small": "xs", "extra large": "xl", "2xl": "xxl", "3xl": "xxxl" };
+
+// Numbers first, smallest to largest, with bra cups after the band (32, 32A, 32B, 34…); then
+// XXS…5XL (Small/Medium/Large count as S/M/L); then anything else, such as Free Size, A to Z.
+function sizeKey(part: string): [number, number, string] {
+  const value = part.trim().toLowerCase().replace(/\s+/g, " ");
+  const letter = LETTER_SIZES.indexOf(LETTER_ALIASES[value] ?? value);
+  if (letter >= 0) return [1, letter, ""];
+  const numbered = value.match(/^(\d+(?:\.\d+)?)\s*([a-z]*)$/);
+  if (numbered) return [0, Number(numbered[1]), numbered[2]];
+  return [2, 0, value];
+}
+
+/** Orders sizes the way a shopper reads them; a set's "Top / Bottom" sizes sort by top, then bottom. */
+export function compareSizes(a: string, b: string) {
+  const left = a.split(PAIR);
+  const right = b.split(PAIR);
+  for (let i = 0; i < Math.max(left.length, right.length); i++) {
+    const [groupA, rankA, restA] = sizeKey(left[i] ?? "");
+    const [groupB, rankB, restB] = sizeKey(right[i] ?? "");
+    if (groupA !== groupB) return groupA - groupB;
+    if (rankA !== rankB) return rankA - rankB;
+    const text = restA.localeCompare(restB);
+    if (text) return text;
+  }
+  return 0;
+}
+
+export function sortSizes(sizes: string[]) {
+  return [...sizes].sort(compareSizes);
 }
 
 export function normalizeColorImages(input: unknown): ColorGallery[] {

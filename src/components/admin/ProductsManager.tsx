@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { productCategories } from "@/data/productCategories";
 import type { ColorGallery, Product } from "@/types";
-import { isSold, totalStock } from "@/lib/variants";
+import { compareSizes, isSold, sortSizes, totalStock } from "@/lib/variants";
 import { MAX_SALE_PERCENT, salePrice } from "@/lib/sale";
 import { MAX_PRODUCT_IMAGES } from "@/lib/productImageLimits";
 import {
@@ -148,7 +148,14 @@ export function ProductsManager() {
     const current = draft.subcategory.trim();
     return current && !options.some((item) => item.toLowerCase() === current.toLowerCase()) ? [...options, current] : options;
   }, [typeOptionsFor, draft.categoryId, draft.subcategory]);
-  const sizes = useMemo(() => sizeGuide(draft.categoryId), [draft.categoryId]);
+  const guide = useMemo(() => sizeGuide(draft.categoryId), [draft.categoryId]);
+  // The usual sizes for the category plus every size this product already has (e.g. bras up to 52), in order.
+  const sizes = useMemo(() => {
+    const own = draft.variants.map((variant) => variant.size.trim()).filter(Boolean);
+    if (!guide.sizes.length) return guide;
+    const all = [...guide.sizes, ...own].filter((size, i, list) => list.findIndex((other) => other.toLowerCase() === size.toLowerCase()) === i);
+    return { ...guide, sizes: sortSizes(all) };
+  }, [guide, draft.variants]);
   const { data: savedBrands } = useGetAdminBrandsQuery();
   const brandOptions = useMemo(
     () =>
@@ -881,7 +888,9 @@ export function ProductsManager() {
                   {sizeError ? <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{sizeError}</p> : null}
                   <div className="space-y-3">
                     {palette.map((color) => {
-                      const rows = draft.variants.filter((variant) => variant.color.trim().toLowerCase() === color.toLowerCase() && variant.size.trim());
+                      const rows = draft.variants
+                        .filter((variant) => variant.color.trim().toLowerCase() === color.toLowerCase() && variant.size.trim())
+                        .sort((a, b) => compareSizes(a.size, b.size));
                       return (
                         <div key={color} className="rounded-xl border border-gray-200 p-3">
                           <p className="text-sm font-semibold text-[var(--accent)]">{color}</p>

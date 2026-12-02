@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import type { Product } from "@/types";
 import { useCart } from "@/context/CartContext";
 import { flyProductToCart } from "@/lib/flyToCart";
-import { findVariant, galleryFor, hasPairedSizes, joinPairedSize, splitPairedSize, uniqueValues } from "@/lib/variants";
+import { findVariant, galleryFor, hasPairedSizes, joinPairedSize, sortSizes, splitPairedSize, uniqueValues } from "@/lib/variants";
 import { trackAddToCart } from "@/lib/metaPixel";
 import { SizeChartButton } from "@/components/SizeChart";
 
@@ -72,8 +72,8 @@ export function ProductPurchase({
   const out = tracked && (paired ? Boolean(selected) && stock < 1 : stock < 1);
   const [message, setMessage] = useState("");
 
-  const tops = useMemo(() => [...new Set(sizes.map((item) => splitPairedSize(item).top))], [sizes]);
-  const bottoms = useMemo(() => [...new Set(sizes.map((item) => splitPairedSize(item).bottom))], [sizes]);
+  const tops = useMemo(() => sortSizes([...new Set(sizes.map((item) => splitPairedSize(item).top))]), [sizes]);
+  const bottoms = useMemo(() => sortSizes([...new Set(sizes.map((item) => splitPairedSize(item).bottom))]), [sizes]);
   // A half is available while some pair with it (and with the other half, once picked) is in stock.
   const halfInStock = (half: "top" | "bottom", value: string) => {
     const other = half === "top" ? pair.bottom : pair.top;
