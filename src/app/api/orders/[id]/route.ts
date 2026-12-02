@@ -48,6 +48,8 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
         if (!next.length) continue;
         for (const delta of edit.deltas.filter((item) => item.productId === id)) {
           const variant = findVariant(next, delta.size, delta.color);
+          // Stock coming back for a colour or size the product no longer has has nowhere to go.
+          if (!variant && delta.quantity > 0) continue;
           if (!variant || variant.stock + delta.quantity < 0) return NextResponse.json({ error: `Not enough stock for ${product.name}, ${delta.color}, size ${delta.size}.` }, { status: 400 });
           variant.stock += delta.quantity;
         }

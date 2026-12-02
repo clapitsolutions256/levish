@@ -47,3 +47,14 @@ assert.throws(() => cleanOrderAddress({ firstName: 'A', phone: '03001234567', ad
 assert.throws(() => cleanOrderAddress({ firstName: 'A', phone: '03001234567', address: 'x', city: { a: 1 } }), /as text/);
 assert.throws(() => cleanOrderAddress(null), /delivery address/);
 console.log('Delivery address validation checks passed.');
+// A colour removed from the product after the order was placed (e.g. Brown taken off, Skin kept)
+const bra = { id: 'b1', name: 'Bra', categoryId: 'women', color: 'Skin', price: 2000, image: 'skin.jpg', variants: [{ color: 'Skin', size: '36', stock: 5 }] };
+const brownOrder = [{ productId: 'b1', name: 'Bra', variant: 'Brown', color: 'Brown', size: '36', quantity: 1, price: 2000, image: 'brown.jpg' }];
+const toSkin = prepareOrderEdit(brownOrder, [{ originalIndex: 0, productId: 'b1', color: 'Skin', size: '36', quantity: 1 }], [bra], 0);
+assert.deepEqual(toSkin.deltas.map(d => [d.color, d.quantity]).sort(), [['Brown', 1], ['Skin', -1]]);
+const keptBrown = prepareOrderEdit(brownOrder, [{ originalIndex: 0, productId: 'b1', color: 'Brown', size: '36', quantity: 1 }, { productId: 'b1', color: 'Skin', size: '36', quantity: 1 }], [bra], 0);
+assert.equal(keptBrown.items[0].image, 'brown.jpg');
+assert.deepEqual(keptBrown.deltas.map(d => [d.color, d.quantity]), [['Skin', -1]]);
+assert.throws(() => prepareOrderEdit(brownOrder, [{ originalIndex: 0, productId: 'b1', color: 'Brown', size: '36', quantity: 2 }], [bra], 0), /available color and size/);
+assert.throws(() => prepareOrderEdit(brownOrder, [{ originalIndex: 0, productId: 'b1', color: 'Skin', size: '36', quantity: 1 }, { productId: 'b1', color: 'Brown', size: '36', quantity: 1 }], [bra], 0), /available color and size/);
+console.log('Removed colour/size checks passed.');

@@ -6,6 +6,8 @@ import { withSale } from "@/lib/sale";
 import { articleKey } from "@/lib/showcase";
 import { sameType } from "@/lib/productTypes";
 
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
 export type EditLine = { productId?: string; originalIndex?: number; color: string; size: string; quantity: number };
 
 /** Order statuses whose items and address can still be changed, as long as no parcel is booked. */
@@ -75,13 +77,17 @@ export function prepareOrderEdit(oldItems: OrderItem[], input: EditLine[], produ
     const color = line.color.trim();
     const size = line.size.trim();
     const variant = findVariant(product.variants ?? [], size, color);
-    if (product.variants?.length && !variant) throw new Error(`Choose an available color and size for ${product.name}.`);
+    // A colour or size removed from the product after the order was placed can stay on the order,
+    // at the same or a lower quantity; it just cannot be chosen anew or increased.
+    const keptRemovedOption = !variant && old && originalProduct?.id === product.id && line.quantity <= old.quantity
+      && same(color, old.color || old.variant || "") && same(size, old.size || "");
+    if (product.variants?.length && !variant && !keptRemovedOption) throw new Error(`Choose an available color and size for ${product.name}.`);
     if (!product.variants?.length && (size || color !== product.color)) throw new Error(`Invalid options for ${product.name}.`);
     const sameProduct = old && originalProduct?.id === product.id;
     const price = sameProduct ? old.price : withSale(product).price;
     if (!Number.isFinite(price) || price < 0) throw new Error("Invalid product price.");
     move(product.id, size, color, -line.quantity);
-    return { productId: product.id, name: product.name, price, quantity: line.quantity, variant: color, color, size, image: galleryFor(product, color)[0] || product.image };
+    return { productId: product.id, name: product.name, price, quantity: line.quantity, variant: color, color, size, image: (keptRemovedOption && old.image) || galleryFor(product, color)[0] || product.image };
   });
   for (let index = 0; index < oldItems.length; index++) {
     const old = oldItems[index];
