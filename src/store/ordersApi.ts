@@ -184,6 +184,11 @@ export const ordersApi = createApi({
       query: (id) => `/orders/${id}`,
       providesTags: (_result, _err, id) => [{ type: "Order", id }],
     }),
+    /** The same customer's other orders (same phone, or email), newest first. */
+    getOrderHistory: builder.query<Order[], string>({
+      query: (id) => `/orders/${id}/history`,
+      providesTags: ["Order"],
+    }),
     getLatestOrders: builder.query<LatestOrder[], void>({
       query: () => "/orders/latest",
     }),
@@ -312,6 +317,7 @@ export const ordersApi = createApi({
 export const {
   useGetOrdersQuery,
   useGetOrderQuery,
+  useGetOrderHistoryQuery,
   useEditOrderMutation,
   useEditOrderAddressMutation,
   useGetStatsQuery,

@@ -14,8 +14,7 @@ import { StatusBadge, statusTone } from "@/components/admin/StatusBadge";
 import { NEEDS_ADVICE, ORDER_STATUSES, UNSOLD_STATUSES, courierStatusLabel, orderStatusLabel } from "@/lib/orderStatuses";
 import type { Order } from "@/store/ordersApi";
 import { Advice } from "@/components/admin/ShipmentPanel";
-import { OrdersCalendar, dayKey, formatDayLabel, shiftDay } from "@/components/admin/OrdersCalendar";
-import { DailyOrdersSummary } from "@/components/admin/DailyOrdersSummary";
+import { dayKey, formatDayLabel, shiftDay } from "@/components/admin/OrdersCalendar";
 
 function formatPrice(price: number) {
   return `Rs. ${price.toLocaleString()}`;
@@ -54,11 +53,10 @@ export default function OrdersPage() {
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
   const [selectedOrders, setSelectedOrders] = useState<Set<string>>(new Set());
   const [bulkStatus, setBulkStatus] = useState("");
-  // Calendar: ?date=YYYY-MM-DD opens the page on one day's orders.
+  // Date picker: ?date=YYYY-MM-DD opens the page on one day's orders.
   const initialDay = searchParams.get("date");
   const [selectedDay, setSelectedDay] = useState<string | null>(initialDay && /^\d{4}-\d{2}-\d{2}$/.test(initialDay) ? initialDay : null);
-  const [showCalendar, setShowCalendar] = useState(Boolean(selectedDay));
-  const [showDaily, setShowDaily] = useState(true);
+  const today = dayKey(new Date());
 
   const undeliveredTab = statusFilter === "undelivered";
   // Every order (matching the search) comes down once; status and day are picked here, so the tab counts,
@@ -67,8 +65,7 @@ export default function OrdersPage() {
     { status: "all", search: debouncedSearch },
     { refetchOnMountOrArgChange: true }
   );
-  // The calendar counts every day for the chosen status; the tabs count the chosen day (or all days).
-  const statusOrders = useMemo(() => allOrders?.filter((order) => matchesStatus(order, statusFilter)), [allOrders, statusFilter]);
+  // The tabs count the chosen day (or all days); the list shows that day's orders of the chosen status.
   const dayOrders = useMemo(
     () => (selectedDay ? allOrders?.filter((order) => dayKey(order.createdAt) === selectedDay) : allOrders),
     [allOrders, selectedDay]
@@ -79,12 +76,6 @@ export default function OrdersPage() {
   const pickDay = (day: string | null) => {
     setSelectedDay(day);
     setSelectedOrders(new Set());
-  };
-  // From the day-by-day table: open that day's orders of that status and bring the list into view.
-  const pickDayStatus = (day: string, status: string) => {
-    pickDay(day);
-    setStatusFilter(status);
-    requestAnimationFrame(() => document.getElementById("orders-list")?.scrollIntoView({ behavior: "smooth", block: "start" }));
   };
   const setStatus = (status: string) => {
     setStatusFilter(status);
@@ -155,34 +146,36 @@ export default function OrdersPage() {
           <p className="text-sm text-gray-500 mt-1">Manage and track all customer orders</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowDaily((open) => !open)}
-            aria-expanded={showDaily}
-            className={`flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-lg border transition-colors ${
-              showDaily ? "text-white border-transparent" : "text-gray-700 bg-white border-gray-200 hover:bg-gray-50"
-            }`}
-            style={showDaily ? { backgroundColor: "var(--accent)" } : undefined}
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h18M3 14h18M3 6h18M3 18h18" />
-            </svg>
-            Day by day
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowCalendar((open) => !open)}
-            aria-expanded={showCalendar}
-            className={`flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-lg border transition-colors ${
-              showCalendar ? "text-white border-transparent" : "text-gray-700 bg-white border-gray-200 hover:bg-gray-50"
-            }`}
-            style={showCalendar ? { backgroundColor: "var(--accent)" } : undefined}
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-            </svg>
-            Calendar
-          </button>
+          <div className="flex items-center gap-1 rounded-lg border border-gray-200 bg-white p-1">
+            <label className="flex items-center gap-1.5 pl-2 text-sm font-medium text-gray-700">
+              <svg className="w-4 h-4 text-[var(--accent)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+              </svg>
+              <span className="sr-only">Orders on date</span>
+              <input
+                type="date"
+                value={selectedDay ?? ""}
+                max={today}
+                onChange={(e) => pickDay(e.target.value || null)}
+                className="rounded-md border-0 bg-transparent px-1 py-1 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
+              />
+            </label>
+            {[
+              { label: "Today", day: today },
+              { label: "Yesterday", day: shiftDay(today, -1) },
+            ].map(({ label, day }) => (
+              <button
+                key={label}
+                type="button"
+                onClick={() => pickDay(day)}
+                className={`px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors ${
+                  selectedDay === day ? "bg-[var(--accent)] text-white" : "text-gray-600 hover:bg-gray-100"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           <button
             onClick={handleExport}
             className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
@@ -243,16 +236,8 @@ export default function OrdersPage() {
         </div>
       </div>
 
-      {showDaily && allOrders ? (
-        <DailyOrdersSummary orders={allOrders} selectedDay={selectedDay} statusFilter={statusFilter} onPick={pickDayStatus} />
-      ) : null}
-
-      {showCalendar && statusOrders ? (
-        <OrdersCalendar orders={statusOrders} selected={selectedDay} onSelect={pickDay} accent="var(--accent)" />
-      ) : null}
-
       {selectedDay ? (
-        <div id="orders-list" className="scroll-mt-4 flex flex-wrap items-center gap-3 mb-4 p-3 bg-white border border-gray-200 rounded-xl">
+        <div className="flex flex-wrap items-center gap-3 mb-4 p-3 bg-white border border-gray-200 rounded-xl">
           <div className="flex items-center gap-1">
             <button
               type="button"
@@ -268,7 +253,7 @@ export default function OrdersPage() {
             <button
               type="button"
               onClick={() => pickDay(shiftDay(selectedDay, 1))}
-              disabled={selectedDay >= dayKey(new Date())}
+              disabled={selectedDay >= today}
               className="p-1.5 rounded-lg text-gray-600 hover:bg-gray-100 disabled:opacity-30"
               aria-label="Next day"
             >
@@ -333,7 +318,7 @@ export default function OrdersPage() {
         </div>
       )}
 
-      <div id={selectedDay ? undefined : "orders-list"} className="scroll-mt-4 bg-white rounded-xl border border-gray-200 overflow-hidden">
+      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
         {isLoading ? (
           <div className="p-12 text-center text-gray-400">Loading orders…</div>
         ) : !orders || orders.length === 0 ? (

@@ -153,3 +153,36 @@ export async function getOrder(id: string) {
   order.orderItems = await withProductImages(order.orderItems);
   return order;
 }
+
+/** A phone number reduced to its last 10 digits, so 0300 1234567, +923001234567 and 3001234567 match. */
+export function phoneKey(phone?: string | null) {
+  const digits = (phone ?? "").replace(/\D/g, "");
+  return digits.length >= 10 ? digits.slice(-10) : "";
+}
+
+/**
+ * The customer's other orders, newest first: same phone number (most customers leave no email),
+ * or the same email when there is one.
+ */
+export async function customerOrderHistory(id: string) {
+  const supabase = getSupabase();
+  const { data: row, error } = await supabase.from("orders").select("id, phone, email").eq("id", id).maybeSingle();
+  if (error) throw error;
+  if (!row) return null;
+  const phone = phoneKey(row.phone);
+  const email = (row.email ?? "").trim().toLowerCase();
+  if (!phone && !email) return [];
+  // Narrow by the last four digits in the database, then match the whole number here: stored numbers
+  // come with and without spaces and country code.
+  const filters = [phone && `phone.ilike.%${phone.slice(-4)}`, email && `email.eq.${email.replace(/[,()]/g, "")}`].filter(Boolean);
+  const { data, error: listError } = await supabase
+    .from("orders")
+    .select(ORDER_SELECT)
+    .or(filters.join(","))
+    .neq("id", id)
+    .order("created_at", { ascending: false });
+  if (listError) throw listError;
+  return (data as OrderRow[])
+    .filter((other) => (phone && phoneKey(other.phone) === phone) || (email && (other.email ?? "").trim().toLowerCase() === email))
+    .map(toOrder);
+}

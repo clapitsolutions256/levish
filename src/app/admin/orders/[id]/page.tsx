@@ -17,6 +17,7 @@ import { ORDER_STATUSES, orderStatusLabel } from "@/lib/orderStatuses";
 import { ShipmentPanel } from "@/components/admin/ShipmentPanel";
 import { OrderItemsEditor } from "@/components/admin/OrderItemsEditor";
 import { OrderAddressEditor } from "@/components/admin/OrderAddressEditor";
+import { CustomerHistory } from "@/components/admin/CustomerHistory";
 import { EDITABLE_ORDER_STATUSES } from "@/lib/orderEditing";
 
 function formatPrice(price: number) {
@@ -292,6 +293,8 @@ export default function OrderDetailPage({
           </div>}
         </div>
       </div>
+
+      <CustomerHistory orderId={order._id} />
 
       <div className="bg-white rounded-xl border border-gray-200 p-6">
         <div className="mb-4 flex items-center justify-between gap-3">
