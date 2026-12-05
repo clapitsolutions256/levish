@@ -35,6 +35,20 @@ function nextStatus(current: string, courierStatus: string) {
   return SHIPPING_FLOW.indexOf(target) > SHIPPING_FLOW.indexOf(current) ? target : null;
 }
 
+// Flaship's status field can lag the courier's latest update: a parcel stays IN_TRANSIT or
+// SHIPPER_ADVISE while the courier already says "Shipment is Out for Delivery." Flaship's own app
+// shows the courier's update, so the admin reads it the same way. Only moves a parcel forward, and
+// never reads a return from the words (an "Advice: Return" is a request, not a parcel on its way back).
+export function currentCourierStatus(status: string, live?: string | null) {
+  const text = (live ?? "").toLowerCase();
+  if (!text || ["DELIVERED", "RETURN_IN_TRANSIT", "RETURN_RECEIVED", "CANCELLED", "DELETED"].includes(status)) return status;
+  if (/returned to shipper/.test(text)) return "RETURN_RECEIVED";
+  if (/\bdelivered\b/.test(text) && !/undelivered|not delivered/.test(text)) return "DELIVERED";
+  if (/out for delivery/.test(text) && status !== "OUT_FOR_DELIVERY") return "OUT_FOR_DELIVERY";
+  if (/undelivered|refused/.test(text) && ["BOOKED", "IN_TRANSIT", "OUT_FOR_DELIVERY"].includes(status)) return "UNDELIVERED";
+  return status;
+}
+
 // Once a parcel reaches one of these (and has been checked) it won't change again, so it isn't checked any more.
 const FINAL = ["DELIVERED", "RETURN_RECEIVED", "CANCELLED", "DELETED"];
 
@@ -43,7 +57,7 @@ type ShipmentRow = { id: string; status: string; courier_tracking: string; couri
 /** Saves what Flaship says about a parcel and moves the order on. Returns the order's new status, if it changed. */
 async function applyTracking(row: ShipmentRow, tracking: FlashipTracking) {
   const now = new Date().toISOString();
-  const status = String(tracking.status || row.courier_status || "").toUpperCase();
+  const status = currentCourierStatus(String(tracking.status || row.courier_status || "").toUpperCase(), tracking.live_courier_status);
   const { error } = await getSupabase()
     .from("orders")
     .update({

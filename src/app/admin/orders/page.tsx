@@ -5,16 +5,17 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   useGetOrdersQuery,
-  useGetStatsQuery,
   useUpdateOrderStatusMutation,
   useDeleteOrderMutation,
   useBulkUpdateStatusMutation,
   useLazyExportOrdersQuery,
 } from "@/store/ordersApi";
 import { StatusBadge, statusTone } from "@/components/admin/StatusBadge";
-import { ORDER_STATUSES, courierStatusLabel, orderStatusLabel } from "@/lib/orderStatuses";
+import { NEEDS_ADVICE, ORDER_STATUSES, UNSOLD_STATUSES, courierStatusLabel, orderStatusLabel } from "@/lib/orderStatuses";
+import type { Order } from "@/store/ordersApi";
 import { Advice } from "@/components/admin/ShipmentPanel";
 import { OrdersCalendar, dayKey, formatDayLabel, shiftDay } from "@/components/admin/OrdersCalendar";
+import { DailyOrdersSummary } from "@/components/admin/DailyOrdersSummary";
 
 function formatPrice(price: number) {
   return `Rs. ${price.toLocaleString()}`;
@@ -35,6 +36,14 @@ function formatDate(dateStr: string) {
 const ALL_STATUSES = ["all", ...ORDER_STATUSES.flatMap((status) => (status === "shipped" ? [status, "undelivered"] : [status]))];
 const STATUS_OPTIONS = ORDER_STATUSES;
 
+function matchesStatus(order: Order, status: string) {
+  if (status === "all") return true;
+  if (status === "undelivered") {
+    return Boolean(order.shipment && NEEDS_ADVICE.includes(order.shipment.status)) && !UNSOLD_STATUSES.includes(order.status);
+  }
+  return order.status === status;
+}
+
 export default function OrdersPage() {
   const searchParams = useSearchParams();
   const initialStatus = searchParams.get("status") || "all";
@@ -49,23 +58,36 @@ export default function OrdersPage() {
   const initialDay = searchParams.get("date");
   const [selectedDay, setSelectedDay] = useState<string | null>(initialDay && /^\d{4}-\d{2}-\d{2}$/.test(initialDay) ? initialDay : null);
   const [showCalendar, setShowCalendar] = useState(Boolean(selectedDay));
+  const [showDaily, setShowDaily] = useState(true);
 
-  const { data: stats } = useGetStatsQuery(undefined, { refetchOnMountOrArgChange: true });
-  const countFor = (status: string) =>
-    status === "all" ? stats?.totalOrders : status === "undelivered" ? stats?.undelivered : (stats?.statusCounts?.[status] ?? 0);
   const undeliveredTab = statusFilter === "undelivered";
-  const { data: allOrders, isLoading, isFetching } = useGetOrdersQuery({
-    status: statusFilter,
-    search: debouncedSearch,
-  });
-  // The table shows the chosen day only; the calendar always counts every day.
-  const orders = useMemo(
+  // Every order (matching the search) comes down once; status and day are picked here, so the tab counts,
+  // the day-by-day table and the list below always agree.
+  const { data: allOrders, isLoading, isFetching } = useGetOrdersQuery(
+    { status: "all", search: debouncedSearch },
+    { refetchOnMountOrArgChange: true }
+  );
+  // The calendar counts every day for the chosen status; the tabs count the chosen day (or all days).
+  const statusOrders = useMemo(() => allOrders?.filter((order) => matchesStatus(order, statusFilter)), [allOrders, statusFilter]);
+  const dayOrders = useMemo(
     () => (selectedDay ? allOrders?.filter((order) => dayKey(order.createdAt) === selectedDay) : allOrders),
     [allOrders, selectedDay]
   );
+  const orders = useMemo(() => dayOrders?.filter((order) => matchesStatus(order, statusFilter)), [dayOrders, statusFilter]);
+  const countFor = (status: string) => dayOrders?.filter((order) => matchesStatus(order, status)).length;
   const dayTotal = orders?.reduce((sum, order) => sum + (Number(order.total) || 0), 0) ?? 0;
   const pickDay = (day: string | null) => {
     setSelectedDay(day);
+    setSelectedOrders(new Set());
+  };
+  // From the day-by-day table: open that day's orders of that status and bring the list into view.
+  const pickDayStatus = (day: string, status: string) => {
+    pickDay(day);
+    setStatusFilter(status);
+    requestAnimationFrame(() => document.getElementById("orders-list")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
+  const setStatus = (status: string) => {
+    setStatusFilter(status);
     setSelectedOrders(new Set());
   };
 
@@ -132,7 +154,21 @@ export default function OrdersPage() {
           <h1 className="text-2xl font-bold text-gray-900">Orders</h1>
           <p className="text-sm text-gray-500 mt-1">Manage and track all customer orders</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowDaily((open) => !open)}
+            aria-expanded={showDaily}
+            className={`flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-lg border transition-colors ${
+              showDaily ? "text-white border-transparent" : "text-gray-700 bg-white border-gray-200 hover:bg-gray-50"
+            }`}
+            style={showDaily ? { backgroundColor: "var(--accent)" } : undefined}
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h18M3 14h18M3 6h18M3 18h18" />
+            </svg>
+            Day by day
+          </button>
           <button
             type="button"
             onClick={() => setShowCalendar((open) => !open)}
@@ -182,7 +218,7 @@ export default function OrdersPage() {
             return (
               <button
                 key={s}
-                onClick={() => setStatusFilter(s)}
+                onClick={() => setStatus(s)}
                 className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold capitalize transition-colors ${
                   statusFilter === s
                     ? "bg-[var(--accent)] text-white"
@@ -207,12 +243,16 @@ export default function OrdersPage() {
         </div>
       </div>
 
-      {showCalendar && allOrders ? (
-        <OrdersCalendar orders={allOrders} selected={selectedDay} onSelect={pickDay} accent="var(--accent)" />
+      {showDaily && allOrders ? (
+        <DailyOrdersSummary orders={allOrders} selectedDay={selectedDay} statusFilter={statusFilter} onPick={pickDayStatus} />
+      ) : null}
+
+      {showCalendar && statusOrders ? (
+        <OrdersCalendar orders={statusOrders} selected={selectedDay} onSelect={pickDay} accent="var(--accent)" />
       ) : null}
 
       {selectedDay ? (
-        <div className="flex flex-wrap items-center gap-3 mb-4 p-3 bg-white border border-gray-200 rounded-xl">
+        <div id="orders-list" className="scroll-mt-4 flex flex-wrap items-center gap-3 mb-4 p-3 bg-white border border-gray-200 rounded-xl">
           <div className="flex items-center gap-1">
             <button
               type="button"
@@ -238,16 +278,27 @@ export default function OrdersPage() {
             </button>
           </div>
           <span className="text-sm text-gray-600">
-            <strong className="text-gray-900">{orders?.length ?? 0}</strong> order{(orders?.length ?? 0) === 1 ? "" : "s"} ·{" "}
+            <strong className="text-gray-900">{orders?.length ?? 0}</strong>{statusFilter !== "all" ? ` ${orderStatusLabel(statusFilter).toLowerCase()}` : ""} order{(orders?.length ?? 0) === 1 ? "" : "s"} ·{" "}
             <strong className="text-gray-900">{formatPrice(dayTotal)}</strong>
           </span>
-          <button
-            type="button"
-            onClick={() => pickDay(null)}
-            className="ml-auto px-3 py-1.5 text-xs font-semibold text-gray-600 bg-gray-100 rounded-lg hover:bg-gray-200"
-          >
-            Show all days
-          </button>
+          <div className="ml-auto flex items-center gap-2">
+            {statusFilter !== "all" ? (
+              <button
+                type="button"
+                onClick={() => setStatus("all")}
+                className="px-3 py-1.5 text-xs font-semibold text-gray-600 bg-gray-100 rounded-lg hover:bg-gray-200"
+              >
+                All statuses
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => pickDay(null)}
+              className="px-3 py-1.5 text-xs font-semibold text-gray-600 bg-gray-100 rounded-lg hover:bg-gray-200"
+            >
+              Show all days
+            </button>
+          </div>
         </div>
       ) : null}
 
@@ -282,7 +333,7 @@ export default function OrdersPage() {
         </div>
       )}
 
-      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+      <div id={selectedDay ? undefined : "orders-list"} className="scroll-mt-4 bg-white rounded-xl border border-gray-200 overflow-hidden">
         {isLoading ? (
           <div className="p-12 text-center text-gray-400">Loading orders…</div>
         ) : !orders || orders.length === 0 ? (
@@ -360,7 +411,8 @@ export default function OrdersPage() {
                       </select>
                       {order.shipment ? (
                         <p className="mt-1 text-[11px] text-gray-400 whitespace-nowrap" title={`CN ${order.shipment.trackingNumber}`}>
-                          {courierStatusLabel(order.shipment.status) || "Booked"} · {order.shipment.courierCode.toUpperCase()}
+                          {/* Once advice is sent the courier says so ("Advice: Re-Attempt"), as Flaship's app does. */}
+                          {(order.shipment.status === "SHIPPER_ADVISE" && /^advice:/i.test(order.shipment.liveStatus) ? order.shipment.liveStatus : courierStatusLabel(order.shipment.status)) || "Booked"} · {order.shipment.courierCode.toUpperCase()}
                         </p>
                       ) : null}
                     </td>
