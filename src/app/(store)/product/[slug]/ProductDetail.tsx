@@ -14,6 +14,7 @@ import { ProductPromises } from "@/components/ProductPromises";
 import { ProductBuyBar } from "@/components/ProductBuyBar";
 import { LingerieBadges } from "@/components/LingerieBadges";
 import { RatingLine } from "@/components/RatingLine";
+import { ProductPopularity } from "@/components/ProductPopularity";
 
 function formatPrice(price: number) {
   return `Rs. ${price.toLocaleString()}`;
@@ -94,6 +95,7 @@ export function ProductDetail({ product }: { product: Product }) {
             <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-sm font-semibold text-red-600">{product.salePercent}% off</span>
           ) : null}
         </div>
+        <ProductPopularity productId={product.id} />
         {photos.length > 1 ? (
           <div className="mt-5 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {photos.map((photo, index) => (

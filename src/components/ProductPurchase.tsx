@@ -8,6 +8,7 @@ import { flyProductToCart } from "@/lib/flyToCart";
 import { findVariant, galleryFor, hasPairedSizes, joinPairedSize, sortSizes, splitPairedSize, uniqueValues } from "@/lib/variants";
 import { trackAddToCart } from "@/lib/metaPixel";
 import { SizeChartButton } from "@/components/SizeChart";
+import { OrderOnWhatsApp } from "@/components/OrderOnWhatsApp";
 
 export function ProductPurchase({
   product,
@@ -71,6 +72,7 @@ export function ProductPurchase({
   // A set with a half still unpicked isn't out of stock; it waits for the choice.
   const out = tracked && (paired ? Boolean(selected) && stock < 1 : stock < 1);
   const [message, setMessage] = useState("");
+  const whatsApp = <OrderOnWhatsApp product={product} color={activeColor} size={activeSize} />;
 
   const tops = useMemo(() => sortSizes([...new Set(sizes.map((item) => splitPairedSize(item).top))]), [sizes]);
   const bottoms = useMemo(() => sortSizes([...new Set(sizes.map((item) => splitPairedSize(item).bottom))]), [sizes]);
@@ -179,8 +181,9 @@ export function ProductPurchase({
                   )
                 )}
               </div>
-              <div className={compact ? "mt-2.5" : "mt-3.5"}>
+              <div className={`${compact ? "mt-2.5" : "mt-3.5"} flex flex-wrap items-center gap-2`}>
                 <SizeChartButton product={product} sizes={row.chart} label={`${row.label} chart`} />
+                {row.half === "bottom" ? whatsApp : null}
               </div>
             </div>
           ))}
@@ -193,13 +196,15 @@ export function ProductPurchase({
               sizeButton(item, item === activeSize, (findVariant(variants, item, activeColor)?.stock ?? 0) > 0, () => setSize(item))
             )}
           </div>
-          <div className={compact ? "mt-2.5" : "mt-3.5"}>
+          <div className={`${compact ? "mt-2.5" : "mt-3.5"} flex flex-wrap items-center gap-2`}>
             <SizeChartButton product={product} sizes={allSizes} />
+            {whatsApp}
           </div>
         </div>
       ) : (
-        <div className={compact ? "mt-3" : "mt-5"}>
+        <div className={`${compact ? "mt-3" : "mt-5"} flex flex-wrap items-center gap-2`}>
           <SizeChartButton product={product} sizes={allSizes} />
+          {whatsApp}
         </div>
       )}
 
