@@ -23,6 +23,10 @@ const typePages = {
 /** @type {import("next").NextConfig} */
 const nextConfig = {
   devIndicators: false,
+  // API answers carry a customer's own data (account, cart, orders), so no CDN or proxy may keep a copy.
+  async headers() {
+    return [{ source: "/api/:path*", headers: [{ key: "Cache-Control", value: "private, no-store" }] }];
+  },
   async redirects() {
     return [
       ...["women", "men"].flatMap((gender) =>
