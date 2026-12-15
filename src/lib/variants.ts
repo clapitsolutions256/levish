@@ -130,7 +130,8 @@ export function normalizeColorImages(input: unknown): ColorGallery[] {
     if (existing) existing.images = [...new Set([...existing.images, ...images])].slice(0, MAX_PRODUCT_IMAGES);
     else merged.set(key, { color, images });
   }
-  return [...merged.values()].slice(0, 20);
+  // Room for a range sold as one product in many designs (the night suits come in 31).
+  return [...merged.values()].slice(0, 40);
 }
 
 export function galleryFor(product: { image: string; images?: string[]; colorImages?: ColorGallery[] }, color?: string) {
