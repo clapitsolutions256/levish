@@ -7,6 +7,7 @@ import { MetaPixelPageView } from "@/components/MetaPixel";
 import { META_PIXEL_ID } from "@/lib/metaPixel";
 import { TikTokPageView } from "@/components/TikTokPixel";
 import { WhatsAppButton } from "@/components/WhatsAppButton";
+import { DownloadAppButton } from "@/components/DownloadAppButton";
 import { ReduxProvider } from "@/store/ReduxProvider";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL, SHARE_IMAGE, SITE_TITLE } from "@/lib/site";
 
@@ -158,6 +159,7 @@ var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n
         <ReduxProvider>
           <CartProvider>
             {children}
+            <DownloadAppButton />
             <WhatsAppButton />
           </CartProvider>
         </ReduxProvider>
