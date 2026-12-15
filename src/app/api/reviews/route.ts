@@ -2,7 +2,7 @@ import { after, NextResponse } from "next/server";
 import { getActiveProducts } from "@/lib/catalog";
 import { compressImage, IMAGE_CACHE_SECONDS } from "@/lib/compressImage";
 import { sendNewReviewAlert } from "@/lib/email";
-import { createReview } from "@/lib/reviews";
+import { createReview, getAllReviews } from "@/lib/reviews";
 import { getSupabase, STORAGE_BUCKET } from "@/lib/supabase";
 
 const MAX_PHOTOS = 3;
@@ -20,6 +20,12 @@ function tooMany(ip: string) {
 }
 
 const text = (value: FormDataEntryValue | null) => (typeof value === "string" ? value.trim() : "");
+
+/** Every review the store shows (approved ones and the imported ones), for the Levish phone app. */
+export async function GET() {
+  const reviews = await getAllReviews();
+  return NextResponse.json({ reviews });
+}
 
 /** A customer's review. It is saved as pending and only shows on the site once admin approves it. */
 export async function POST(request: Request) {
