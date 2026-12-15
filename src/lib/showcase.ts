@@ -93,6 +93,7 @@ const MENU_TYPES: Record<string, string> = {
   hoodies: "hoodie",
   jackets: "jacket",
   undergarments: "undergarments",
+  "night-suits": "Night Suits",
   bodysuits: "bodysuit",
   sweaters: "Sweaters",
   "co-ord-sets": "Co-ord Sets",

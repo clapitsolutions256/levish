@@ -36,6 +36,7 @@ export const menNavCategories: { id: string; name: string; slug: string }[] = [
 export const navCategories: { id: string; name: string; slug: string; children: { name: string; slug: string }[] }[] = [
   // Bodysuits and co-ord sets are listed under Lingerie.
   { id: "undergarments", name: "Lingerie", slug: "undergarments?gender=women", children: [] },
+  { id: "night-suits", name: "Night Suits", slug: "night-suits?gender=women", children: [] },
   { id: "trouser", name: "Trouser", slug: "trousers?gender=women", children: [] },
   { id: "sweatshirt", name: "Sweatshirt", slug: "sweatshirts?gender=women", children: [] },
   { id: "jeans", name: "Jeans", slug: "jeans?gender=women", children: [] },

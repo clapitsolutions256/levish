@@ -11,6 +11,7 @@ const CLOTHING = new Set(["women", "men", "unisex"]);
 // Built-in styles keep their order and their existing pages. A cover names the product whose photo leads the card.
 const BUILT_IN: { key: string; name: string; href: string; cover?: string }[] = [
   { key: "undergarments", name: "Lingerie", href: "/undergarments", cover: "seamless-crisscross-back-push-up-bra-comfortable-breathable" },
+  { key: "Night Suits", name: "Night Suits", href: "/night-suits" },
   { key: "bodysuit", name: "Bodysuits", href: "/bodysuits" },
   { key: "Co-ord Sets", name: "Co-ord Sets", href: "/co-ord-sets" },
   { key: "jacket", name: "Jackets", href: "/jackets" },
