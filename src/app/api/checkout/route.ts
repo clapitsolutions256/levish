@@ -7,6 +7,7 @@ import { PAUSED_NOTICE, PRODUCTS_PAUSED } from "@/lib/storeStatus";
 import { checkPromo, cleanCode, serverSubtotal } from "@/lib/promo";
 import { shippingFor } from "@/lib/shipping";
 import { capiRequestContext, sendCapiPurchase } from "@/lib/metaCapi";
+import { normalizePkMobile, phoneProblem } from "@/lib/phone";
 
 export async function POST(request: Request) {
   if (PRODUCTS_PAUSED) {
@@ -25,6 +26,11 @@ export async function POST(request: Request) {
     if (!String(firstName ?? "").trim() || !String(address ?? "").trim() || !String(city ?? "").trim() || !String(phone ?? "").trim()) {
       return NextResponse.json({ error: "Please fill in your name, phone number, address and city." }, { status: 400 });
     }
+    // A mistyped number means a parcel nobody can confirm or deliver, so the order waits until it is right.
+    const cleanPhone = normalizePkMobile(phone);
+    if (!cleanPhone) {
+      return NextResponse.json({ error: phoneProblem(phone) }, { status: 400 });
+    }
     const cleanEmail = String(email ?? "").trim().toLowerCase();
     if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       return NextResponse.json({ error: "Please enter a valid email address." }, { status: 400 });
@@ -42,7 +48,7 @@ export async function POST(request: Request) {
       if (realSubtotal === null) {
         return NextResponse.json({ error: "Your cart has changed. Please refresh the page." }, { status: 400 });
       }
-      const result = await checkPromo({ code: promoCode, subtotal: realSubtotal, email: cleanEmail, phone });
+      const result = await checkPromo({ code: promoCode, subtotal: realSubtotal, email: cleanEmail, phone: cleanPhone });
       if ("error" in result) return NextResponse.json({ error: result.error }, { status: 400 });
       const fee = shippingFor(realSubtotal);
       priced = {
@@ -78,7 +84,7 @@ export async function POST(request: Request) {
         city: city.trim(),
         state: (state || "").trim(),
         postal_code: (postalCode || "").trim(),
-        phone: phone.trim(),
+        phone: cleanPhone,
         user_id: customer?.id ?? null,
         order_items: orderItems,
         subtotal: priced.subtotal,
@@ -105,7 +111,7 @@ export async function POST(request: Request) {
       address: address.trim(),
       apartment: (apartment || "").trim(),
       city: city.trim(),
-      phone: phone.trim(),
+      phone: cleanPhone,
       items: orderItems,
       subtotal: priced.subtotal,
       shipping: priced.shipping,

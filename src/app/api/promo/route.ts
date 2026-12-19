@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { checkPromo, serverSubtotal } from "@/lib/promo";
+import { normalizePkMobile } from "@/lib/phone";
 
 // Checks a promo code against the cart. The order itself is checked again at checkout.
 export async function POST(request: Request) {
@@ -15,7 +16,8 @@ export async function POST(request: Request) {
       code: body.code,
       subtotal,
       email: String(body.email ?? ""),
-      phone: String(body.phone ?? ""),
+      // Orders store the number as 03XXXXXXXXX, so the once-per-customer check compares the same form.
+      phone: normalizePkMobile(String(body.phone ?? "")) ?? String(body.phone ?? ""),
     });
     if ("error" in result) return NextResponse.json({ error: result.error }, { status: 400 });
 

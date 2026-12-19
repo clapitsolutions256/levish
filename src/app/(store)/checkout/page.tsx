@@ -13,6 +13,7 @@ import { useGetAccountQuery, useUpdateAccountMutation } from "@/store/accountApi
 import { bankTransfer } from "@/data/payment";
 import { CopyButton } from "@/components/CopyButton";
 import { identifyMetaUser, trackAddPaymentInfo, trackInitiateCheckout, trackPurchase, type MetaContent } from "@/lib/metaPixel";
+import { formatPkMobile, normalizePkMobile, phoneProblem } from "@/lib/phone";
 
 function formatPrice(price: number) {
   return `Rs. ${price.toLocaleString()}`;
@@ -35,6 +36,11 @@ export default function CheckoutPage() {
   const [address, setAddress] = useState("");
   const [city, setCity] = useState("");
   const [phone, setPhone] = useState("");
+  // The number is checked once the shopper leaves the field (or presses Place order), not while typing.
+  const [phoneChecked, setPhoneChecked] = useState(false);
+  const phoneRef = useRef<HTMLInputElement>(null);
+  const phoneError = phoneProblem(phone);
+  const goodPhone = normalizePkMobile(phone);
   const [firstName, ...otherNames] = fullName.trim().split(/\s+/);
   const lastName = otherNames.join(" ");
 
@@ -126,6 +132,12 @@ export default function CheckoutPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setApiError(null);
+    if (phoneError) {
+      setPhoneChecked(true);
+      phoneRef.current?.focus();
+      phoneRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
 
     const orderData = {
       email,
@@ -136,7 +148,7 @@ export default function CheckoutPage() {
       city,
       state: "",
       postalCode: "",
-      phone,
+      phone: goodPhone ?? phone,
       orderItems: items.map((item) => ({
         productId: item.product.id,
         name: item.product.name,
@@ -304,8 +316,33 @@ export default function CheckoutPage() {
                 </div>
                 <div>
                   <label htmlFor="phone" className="block text-sm font-medium text-[var(--foreground)] mb-1">Phone number</label>
-                  <input id="phone" name="phone" type="tel" inputMode="tel" required autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} className="w-full px-4 py-3 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]" placeholder="03XX XXXXXXX" />
-                  <p className="mt-1 text-xs text-[var(--muted)]">We&apos;ll call this number to confirm your order.</p>
+                  <input
+                    ref={phoneRef}
+                    id="phone"
+                    name="phone"
+                    type="tel"
+                    inputMode="tel"
+                    required
+                    autoComplete="tel"
+                    maxLength={17}
+                    value={phone}
+                    onChange={(event) => setPhone(event.target.value)}
+                    onBlur={() => setPhoneChecked(true)}
+                    aria-invalid={phoneChecked && !!phoneError}
+                    aria-describedby="phone-help"
+                    className={`w-full px-4 py-3 rounded-lg border bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:ring-2 ${phoneChecked && phoneError ? "border-red-500 focus:ring-red-500" : "border-[var(--border)] focus:ring-[var(--accent)]"}`}
+                    placeholder="03XX XXXXXXX"
+                  />
+                  {phoneChecked && phoneError ? (
+                    <p id="phone-help" role="alert" className="mt-1 text-xs font-medium text-red-700">{phoneError}</p>
+                  ) : goodPhone ? (
+                    <p id="phone-help" className="mt-1 flex items-center gap-1 text-xs text-[var(--sage-deep)]">
+                      <svg className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" /></svg>
+                      <span>We&apos;ll call <span className="font-semibold tracking-wide">{formatPkMobile(goodPhone)}</span> to confirm your order. Please check it is right.</span>
+                    </p>
+                  ) : (
+                    <p id="phone-help" className="mt-1 text-xs text-[var(--muted)]">We&apos;ll call this number to confirm your order.</p>
+                  )}
                 </div>
                 <div>
                   <label htmlFor="address" className="block text-sm font-medium text-[var(--foreground)] mb-1">Full address</label>
