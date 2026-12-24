@@ -92,6 +92,33 @@ export interface PostexOrderRow {
   orderId: string | null;
 }
 
+export interface PostexParcel {
+  trackingNumber: string;
+  reference: string;
+  status: string;
+  customer: string;
+  phone: string;
+  address: string;
+  city: string;
+  detail: string;
+  notes: string;
+  amount: number;
+  items: number;
+  packets: number;
+  fee: number;
+  tax: number;
+  reversalFee: number;
+  weight: number;
+  bookedAt: string;
+  pickedAt: string;
+  deliveredAt: string;
+  pickupAddress: string;
+  history: { status: string; time: string }[];
+  payment: { settled: boolean; settlementDate: string | null; upfrontPaymentDate: string | null; reservePaymentDate: string | null } | null;
+  advice: { remarks: string; at: string; by: string }[];
+  orderId: string | null;
+}
+
 export interface PostexPaymentState {
   settled: boolean;
   settlementDate: string | null;
@@ -316,6 +343,14 @@ export const ordersApi = createApi({
       },
       providesTags: ["PostexOrders"],
     }),
+    getPostexParcel: builder.query<PostexParcel, string>({
+      query: (cn) => `/postex/parcel?cn=${encodeURIComponent(cn)}`,
+      providesTags: ["Advice"],
+    }),
+    postexAdvice: builder.mutation<{ message: string }, { trackingNumber: string; action: "REATTEMPT" | "RETURN"; remarks?: string }>({
+      query: (body) => ({ url: "/postex/advice", method: "POST", body }),
+      invalidatesTags: ["Advice", "Order", "PostexOrders"],
+    }),
     trackPostex: builder.mutation<{ results: { trackingNumber: string; status: string; customer: string; city: string; amount: number; latest: string }[] }, string[]>({
       query: (trackingNumbers) => ({ url: "/postex/track", method: "POST", body: { trackingNumbers } }),
     }),
@@ -395,6 +430,8 @@ export const {
   useAddPostexAddressMutation,
   useGetPostexOrdersQuery,
   useTrackPostexMutation,
+  useGetPostexParcelQuery,
+  usePostexAdviceMutation,
   useGetShipmentPaymentQuery,
   useGetShipmentAdviceQuery,
   useBookShipmentMutation,

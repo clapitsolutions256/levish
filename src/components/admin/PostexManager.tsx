@@ -7,10 +7,13 @@ import {
   useAddPostexAddressMutation,
   useGetPostexOptionsQuery,
   useGetPostexOrdersQuery,
+  useGetPostexParcelQuery,
+  usePostexAdviceMutation,
   useTrackPostexMutation,
   type PostexOrderRow,
 } from "@/store/ordersApi";
 import { openAdminPdf } from "@/components/admin/ShipmentPanel";
+import { ModalPortal } from "@/components/admin/ModalPortal";
 
 const field = "w-full px-3 py-2 rounded-lg border border-gray-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/30";
 const label = "block text-xs font-medium text-gray-500 mb-1";
@@ -219,8 +222,10 @@ function Orders({ statuses }: { statuses: string[] }) {
 function OrderTable({ orders, picked, onPick }: { orders: PostexOrderRow[]; picked: string[]; onPick: (cns: string[]) => void }) {
   const all = orders.length > 0 && orders.every((order) => picked.includes(order.trackingNumber));
   const toggle = (cn: string) => onPick(picked.includes(cn) ? picked.filter((item) => item !== cn) : [...picked, cn]);
+  const [open, setOpen] = useState<string | null>(null);
   return (
     <div className="mt-3 overflow-x-auto">
+      {open ? <ParcelDetails cn={open} onClose={() => setOpen(null)} /> : null}
       <table className="w-full text-sm">
         <thead>
           <tr className="text-left text-xs uppercase tracking-wider text-gray-400">
@@ -233,6 +238,7 @@ function OrderTable({ orders, picked, onPick }: { orders: PostexOrderRow[]; pick
             <th className="py-2 pr-3 text-right">COD</th>
             <th className="py-2 pr-3">Status</th>
             <th className="py-2 pr-3">Order</th>
+            <th className="py-2 pr-3" />
           </tr>
         </thead>
         <tbody>
@@ -260,6 +266,11 @@ function OrderTable({ orders, picked, onPick }: { orders: PostexOrderRow[]; pick
                   <span className="text-gray-400">{order.reference || "Not on the website"}</span>
                 )}
               </td>
+              <td className="py-2 pr-3 text-right">
+                <button onClick={() => setOpen(order.trackingNumber)} className="rounded-lg border border-gray-200 bg-white px-3 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50">
+                  Details
+                </button>
+              </td>
             </tr>
           ))}
         </tbody>
@@ -268,13 +279,203 @@ function OrderTable({ orders, picked, onPick }: { orders: PostexOrderRow[]; pick
   );
 }
 
+// PostEx's times come with the zone ("2026-12-23T10:44:00.000+0500"); dates alone ("2026-12-23") are shown as they are.
+function when(value?: string | null) {
+  if (!value) return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return new Date(`${value}T00:00:00+05:00`).toLocaleDateString("en-PK", { day: "numeric", month: "short", timeZone: "Asia/Karachi" });
+  const date = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(value) ? value : `${value.replace(" ", "T")}+05:00`);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString("en-PK", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Karachi" });
+}
+
+/** One parcel as PostEx sees it, with the airway bill, its Levish order, and retry or return when PostEx couldn't deliver it. */
+function ParcelDetails({ cn, onClose }: { cn: string; onClose: () => void }) {
+  const { data: parcel, isFetching, error } = useGetPostexParcelQuery(cn);
+  const [advise, { isLoading: sending }] = usePostexAdviceMutation();
+  const [action, setAction] = useState<"" | "REATTEMPT" | "RETURN">("");
+  const [remarks, setRemarks] = useState("");
+  const [message, setMessage] = useState("");
+  const [problem, setProblem] = useState("");
+  const needsAdvice = parcel && ["Attempted", "Delivery Under Review"].includes(parcel.status);
+  // Newest first.
+  const history = [...(parcel?.history ?? [])].reverse();
+
+  const send = async () => {
+    if (!action) return;
+    setProblem("");
+    try {
+      setMessage((await advise({ trackingNumber: cn, action, remarks }).unwrap()).message);
+      setAction("");
+      setRemarks("");
+    } catch (err) {
+      setProblem(apiError(err, "Couldn't send it to PostEx."));
+    }
+  };
+
+  const bill = async () => {
+    setProblem("");
+    try {
+      await openAdminPdf(`/postex/airway-bills?cns=${encodeURIComponent(cn)}`);
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : "Couldn't get the airway bill.");
+    }
+  };
+
+  const row = (name: string, value: React.ReactNode) =>
+    value || value === 0 ? (
+      <div className="flex gap-3 py-1">
+        <dt className="w-28 shrink-0 text-gray-400">{name}</dt>
+        <dd className="min-w-0 flex-1 text-gray-900 break-words">{value}</dd>
+      </div>
+    ) : null;
+
+  return (
+    <ModalPortal>
+      <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
+        <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 text-left" onClick={(event) => event.stopPropagation()}>
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="text-xs text-gray-400">PostEx parcel</p>
+              <h2 className="font-mono text-lg font-semibold text-gray-900">{cn}</h2>
+            </div>
+            <button onClick={onClose} className="rounded-lg px-3 py-1 text-sm text-gray-500 hover:bg-gray-100" aria-label="Close">
+              Close
+            </button>
+          </div>
+
+          {isFetching && !parcel ? <p className="mt-4 text-sm text-gray-400">Getting it from PostEx…</p> : null}
+          {error ? <p className="mt-4 text-sm text-red-600">{apiError(error, "Couldn't get this parcel from PostEx.")}</p> : null}
+
+          {parcel ? (
+            <>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${tone(parcel.status)}`}>{parcel.status || "—"}</span>
+                {parcel.history.at(-1)?.status && parcel.history.at(-1)?.status !== parcel.status ? <span className="text-sm text-gray-600">{parcel.history.at(-1)?.status}</span> : null}
+              </div>
+
+              <dl className="mt-4 grid grid-cols-1 gap-x-6 text-sm sm:grid-cols-2">
+                <div>
+                  {row("Customer", parcel.customer)}
+                  {row("Phone", parcel.phone ? <a href={`tel:${parcel.phone}`} className="text-[var(--accent)] hover:underline">{parcel.phone}</a> : "")}
+                  {row("City", parcel.city)}
+                  {row("Address", parcel.address)}
+                  {row("Items", parcel.detail)}
+                  {row("Notes", parcel.notes)}
+                </div>
+                <div>
+                  {row("COD", rupees(parcel.amount))}
+                  {row("PostEx fee", parcel.fee || parcel.tax ? `${rupees(parcel.fee + parcel.tax)} (fee ${rupees(parcel.fee)} + tax ${rupees(parcel.tax)})` : "")}
+                  {row("Return fee", parcel.reversalFee ? rupees(parcel.reversalFee) : "")}
+                  {row("Pieces", parcel.items ? `${parcel.items}${parcel.packets > 1 ? `, ${parcel.packets} packets` : ""}` : "")}
+                  {row("Weight", parcel.weight ? `${parcel.weight} kg` : "")}
+                  {row("Created", when(parcel.bookedAt))}
+                  {row("Picked up", when(parcel.pickedAt))}
+                  {row("Delivered", when(parcel.deliveredAt))}
+                  {row(
+                    "COD payment",
+                    parcel.payment ? (parcel.payment.settled ? `Paid by PostEx${parcel.payment.settlementDate ? ` on ${when(parcel.payment.settlementDate)}` : ""}` : "Not paid out yet") : ""
+                  )}
+                  {row("Reference", parcel.reference)}
+                </div>
+              </dl>
+
+              <div className="mt-4 flex flex-wrap gap-2">
+                {parcel.orderId ? (
+                  <Link href={`/admin/orders/${parcel.orderId}`} className={primary}>
+                    Open the order
+                  </Link>
+                ) : (
+                  <span className="self-center text-xs text-gray-400">Booked on PostEx&apos;s portal; not on a website order.</span>
+                )}
+                <button onClick={bill} className={secondary}>
+                  Airway bill
+                </button>
+              </div>
+
+              {needsAdvice ? (
+                <div className="mt-5 rounded-lg border border-orange-200 bg-orange-50 p-4">
+                  <p className="text-sm font-semibold text-orange-900">PostEx couldn&apos;t deliver this parcel. Call the customer, then ask PostEx to try again or to return it.</p>
+                  {message ? (
+                    <p className="mt-3 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">{message}</p>
+                  ) : !action ? (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <button onClick={() => setAction("REATTEMPT")} className={primary}>
+                        Retry delivery
+                      </button>
+                      <button onClick={() => setAction("RETURN")} className="px-4 py-2 text-sm font-medium text-red-700 bg-white border border-red-200 rounded-lg hover:bg-red-50">
+                        Return to me
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="mt-3 space-y-3">
+                      {action === "RETURN" ? <p className="text-sm text-red-700">The parcel will come back to your return address. This can&apos;t be undone from here.</p> : null}
+                      <div>
+                        <label className={label}>Note for PostEx</label>
+                        <input
+                          className={field}
+                          value={remarks}
+                          onChange={(event) => setRemarks(event.target.value)}
+                          maxLength={250}
+                          placeholder={action === "REATTEMPT" ? "e.g. Customer confirmed, call before coming. New number 03XX…" : "e.g. Customer refused"}
+                        />
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <button onClick={send} disabled={sending} className={action === "RETURN" ? "px-4 py-2 text-sm font-semibold text-white bg-red-500 rounded-lg hover:bg-red-600 disabled:opacity-50" : primary}>
+                          {sending ? "Sending…" : action === "RETURN" ? "Yes, return it" : "Send retry"}
+                        </button>
+                        <button onClick={() => setAction("")} disabled={sending} className={secondary}>
+                          Back
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : null}
+
+              {parcel.advice.length ? (
+                <div className="mt-5">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-500">Advice and courier remarks</h3>
+                  <ul className="mt-2 space-y-1 text-sm">
+                    {parcel.advice.map((item, index) => (
+                      <li key={`${item.at}-${index}`} className="text-gray-700">
+                        <span className="text-xs text-gray-400">{when(item.at)}{item.by ? ` · ${item.by}` : ""}</span> {item.remarks}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+
+              {history.length ? (
+                <div className="mt-5">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-500">Tracking</h3>
+                  <ol className="mt-2 space-y-2 border-l-2 border-gray-100 pl-4">
+                    {history.map((event, index) => (
+                      <li key={`${event.time}-${index}`} className="relative text-sm">
+                        <span className={`absolute -left-[1.4rem] top-1.5 h-2.5 w-2.5 rounded-full ${index === 0 ? "bg-[var(--accent)]" : "bg-gray-300"}`} />
+                        <span className={index === 0 ? "font-medium text-gray-900" : "text-gray-600"}>{event.status}</span>
+                        {event.time ? <span className="ml-2 text-xs text-gray-400">{when(event.time)}</span> : null}
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              ) : null}
+              {problem ? <p className="mt-3 text-sm text-red-600">{problem}</p> : null}
+            </>
+          ) : null}
+        </div>
+      </div>
+    </ModalPortal>
+  );
+}
+
 /** Track any PostEx CNs at once. */
 function Track() {
   const [text, setText] = useState("");
   const [track, { data, isLoading, error }] = useTrackPostexMutation();
+  const [open, setOpen] = useState<string | null>(null);
   const cns = text.split(/[\s,]+/).map((cn) => cn.trim()).filter(Boolean);
   return (
     <section className={card}>
+      {open ? <ParcelDetails cn={open} onClose={() => setOpen(null)} /> : null}
       <h2 className="text-base font-semibold text-gray-900">Track by CN</h2>
       <p className="text-xs text-gray-500">Paste one or more PostEx tracking numbers (up to 50).</p>
       <div className="mt-3 flex flex-col gap-3 sm:flex-row">
@@ -296,6 +497,9 @@ function Track() {
                   {row.city ? `, ${row.city}` : ""} · {rupees(row.amount)}
                 </span>
                 {row.latest && row.latest !== row.status ? <span className="text-xs text-gray-400">{row.latest}</span> : null}
+                <button onClick={() => setOpen(row.trackingNumber)} className="ml-auto rounded-lg border border-gray-200 bg-white px-3 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50">
+                  Details
+                </button>
               </li>
             ))}
           </ul>
