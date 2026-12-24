@@ -14,7 +14,7 @@ export function orderStatusLabel(status: string) {
 /** Statuses that don't count as a sale: no revenue, no pieces sold. */
 export const UNSOLD_STATUSES = ["cancelled", "returned"];
 
-/** Flaship's shipment statuses, as the admin reads them. */
+/** Flaship's shipment codes (older parcels), as the admin reads them. PostEx's statuses are already words and show as PostEx writes them. */
 export const COURIER_STATUS_LABELS: Record<string, string> = {
   BOOKED: "Booked",
   IN_TRANSIT: "In transit",
@@ -28,8 +28,8 @@ export const COURIER_STATUS_LABELS: Record<string, string> = {
   DELETED: "Booking deleted",
 };
 
-/** Parcel statuses where the courier waits for us to say re-attempt or return. */
-export const NEEDS_ADVICE = ["UNDELIVERED", "SHIPPER_ADVISE"];
+/** Parcel statuses where the courier waits for us to say re-attempt or return (Flaship's codes, then PostEx's words). */
+export const NEEDS_ADVICE = ["UNDELIVERED", "SHIPPER_ADVISE", "Attempted", "Delivery Under Review"];
 
 /** A status code as words; tracking events already come in the courier's own words and stay as they are. */
 export function courierStatusLabel(status?: string | null) {

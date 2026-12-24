@@ -48,7 +48,7 @@ export interface Order {
 export interface Shipment {
   trackingNumber: string;
   courierCode: string;
-  /** Flaship's status code, e.g. IN_TRANSIT. */
+  /** PostEx's status as PostEx writes it ("Out For Delivery"), or Flaship's code (IN_TRANSIT) for older parcels. */
   status: string;
   /** The courier's own wording of the latest status. */
   liveStatus: string;
@@ -70,18 +70,50 @@ export interface FlashipOptions {
   cities?: { name: string; couriers: string[] }[];
 }
 
+export interface PostexOptions {
+  configured: boolean;
+  cities?: string[];
+  pickupCities?: string[];
+  addresses?: { code: string; address: string; city: string; contact: string; phone: string; type: string }[];
+  orderTypes?: string[];
+  statuses?: string[];
+}
+
+export interface PostexOrderRow {
+  trackingNumber: string;
+  reference: string;
+  customer: string;
+  phone: string;
+  city: string;
+  amount: number;
+  status: string;
+  date: string;
+  fee: number;
+  orderId: string | null;
+}
+
+export interface PostexPaymentState {
+  settled: boolean;
+  settlementDate: string | null;
+  upfrontPaymentDate: string | null;
+  upfrontReceipt: string | null;
+  reservePaymentDate: string | null;
+  reserveReceipt: string | null;
+}
+
 export interface BookShipmentInput {
   id: string;
   mode: "book" | "link";
   trackingNumber?: string;
-  pickupId?: number;
   courierCode?: string;
-  serviceType?: string;
   city?: string;
-  weight?: string;
   codAmount?: string;
-  productName?: string;
-  instructions?: string;
+  orderDetail?: string;
+  orderType?: string;
+  pickupAddressCode?: string;
+  items?: number;
+  invoiceDivision?: number;
+  notes?: string;
 }
 
 export interface OrderStats {
@@ -166,7 +198,7 @@ export interface AnalyticsData {
 export const ordersApi = createApi({
   reducerPath: "ordersApi",
   baseQuery: adminBaseQuery,
-  tagTypes: ["Order", "Stats", "Customer", "Analytics", "Advice"],
+  tagTypes: ["Order", "Stats", "Customer", "Analytics", "Advice", "PostexOptions", "PostexOrders"],
   refetchOnFocus: true,
   refetchOnReconnect: true,
   keepUnusedDataFor: 120,
@@ -263,9 +295,40 @@ export const ordersApi = createApi({
       query: () => "/flaship/options",
       keepUnusedDataFor: 3600,
     }),
+    getPostexOptions: builder.query<PostexOptions, void>({
+      query: () => "/postex/options",
+      providesTags: ["PostexOptions"],
+      keepUnusedDataFor: 3600,
+    }),
+    addPostexAddress: builder.mutation<
+      { message: string },
+      { address: string; addressTypeId: 1 | 2; cityName: string; contactPersonName: string; phone1: string; phone2?: string; phone3?: string; wareHouseManagerName?: string }
+    >({
+      query: (body) => ({ url: "/postex/addresses", method: "POST", body }),
+      invalidatesTags: ["PostexOptions"],
+    }),
+    getPostexOrders: builder.query<{ orders: PostexOrderRow[] }, { from: string; to: string; status?: string; unbooked?: boolean }>({
+      query: ({ from, to, status, unbooked }) => {
+        const params = new URLSearchParams({ from, to });
+        if (status) params.set("status", status);
+        if (unbooked) params.set("unbooked", "1");
+        return `/postex/orders?${params}`;
+      },
+      providesTags: ["PostexOrders"],
+    }),
+    trackPostex: builder.mutation<{ results: { trackingNumber: string; status: string; customer: string; city: string; amount: number; latest: string }[] }, string[]>({
+      query: (trackingNumbers) => ({ url: "/postex/track", method: "POST", body: { trackingNumbers } }),
+    }),
+    getShipmentPayment: builder.query<PostexPaymentState, string>({
+      query: (id) => `/orders/${id}/shipment/payment`,
+    }),
+    getShipmentAdvice: builder.query<{ advice: { remarks: string; at: string; by: string }[] }, string>({
+      query: (id) => `/orders/${id}/shipment/advice`,
+      providesTags: ["Advice"],
+    }),
     bookShipment: builder.mutation<{ message: string; trackingNumber: string }, BookShipmentInput>({
       query: ({ id, ...body }) => ({ url: `/orders/${id}/shipment`, method: "POST", body }),
-      invalidatesTags: ["Order", "Stats"],
+      invalidatesTags: ["Order", "Stats", "PostexOrders"],
     }),
     refreshShipment: builder.mutation<{ message: string }, string>({
       query: (id) => ({ url: `/orders/${id}/shipment/refresh`, method: "POST" }),
@@ -281,7 +344,7 @@ export const ordersApi = createApi({
     }),
     removeShipment: builder.mutation<{ message: string }, { id: string; cancel: boolean }>({
       query: ({ id, cancel }) => ({ url: `/orders/${id}/shipment${cancel ? "?cancel=1" : ""}`, method: "DELETE" }),
-      invalidatesTags: ["Order"],
+      invalidatesTags: ["Order", "PostexOrders"],
     }),
 
     getCustomers: builder.query<Customer[], { search?: string }>({
@@ -328,6 +391,12 @@ export const {
   useDeleteOrderNoteMutation,
   useBulkUpdateStatusMutation,
   useGetFlashipOptionsQuery,
+  useGetPostexOptionsQuery,
+  useAddPostexAddressMutation,
+  useGetPostexOrdersQuery,
+  useTrackPostexMutation,
+  useGetShipmentPaymentQuery,
+  useGetShipmentAdviceQuery,
   useBookShipmentMutation,
   useRefreshShipmentMutation,
   useRemoveShipmentMutation,

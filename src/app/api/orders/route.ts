@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
     });
     // Opening the orders list also catches up on courier tracking (at most every few minutes), in case
     // the server slept through its timed sync.
-    after(() => syncShipments().catch((err) => console.error("Flaship sync failed:", err instanceof Error ? err.message : err)));
+    after(() => syncShipments().catch((err) => console.error("Courier sync failed:", err instanceof Error ? err.message : err)));
     return NextResponse.json(orders);
   } catch (err) {
     console.error("Fetch orders error:", err);

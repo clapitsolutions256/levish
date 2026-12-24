@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { verifyAdmin, unauthorizedResponse } from "@/lib/auth";
 import { adviceQueue } from "@/lib/flaship";
-import { shipmentError } from "@/lib/flashipResponse";
+import { shipmentError } from "@/lib/shipmentResponse";
 
 /** Which parcels the couriers are waiting on us for, and the last advice sent for each parcel. */
 export async function GET(request: Request) {

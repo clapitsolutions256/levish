@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { isUuid } from "@/lib/orders";
 import { verifyAdmin, unauthorizedResponse } from "@/lib/auth";
-import { adviseShipment } from "@/lib/shipments";
-import { shipmentError } from "@/lib/flashipResponse";
+import { POSTEX, adviseShipment } from "@/lib/shipments";
+import { getSupabase } from "@/lib/supabase";
+import { shipperAdvice } from "@/lib/postex";
+import { shipmentError } from "@/lib/shipmentResponse";
 
 /** Re-attempt or return for a parcel the courier couldn't deliver. */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -29,5 +31,29 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return NextResponse.json({ message });
   } catch (err) {
     return shipmentError(err, "Couldn't send the advice to the courier.");
+  }
+}
+
+/** The advice already given to PostEx for this parcel, newest first (PostEx parcels only). */
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    verifyAdmin(request);
+  } catch {
+    return unauthorizedResponse();
+  }
+  const { id } = await params;
+  if (!isUuid(id)) return NextResponse.json({ error: "Order not found." }, { status: 404 });
+  try {
+    const { data, error } = await getSupabase().from("orders").select("courier_tracking, courier_code").eq("id", id).maybeSingle();
+    if (error) throw error;
+    if (!data?.courier_tracking || data.courier_code !== POSTEX) return NextResponse.json({ advice: [] });
+    const advice = await shipperAdvice(data.courier_tracking);
+    return NextResponse.json({
+      advice: advice
+        .map((item) => ({ remarks: item.remarks ?? "", at: item.remarksDate ?? "", by: item.username ?? "" }))
+        .sort((a, b) => String(b.at).localeCompare(String(a.at))),
+    });
+  } catch (err) {
+    return shipmentError(err, "Couldn't get the advice history from PostEx.");
   }
 }

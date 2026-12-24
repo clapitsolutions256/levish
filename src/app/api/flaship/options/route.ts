@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { verifyAdmin, unauthorizedResponse } from "@/lib/auth";
 import { flashipConfigured, getCatalog } from "@/lib/flaship";
-import { shipmentError } from "@/lib/flashipResponse";
+import { shipmentError } from "@/lib/shipmentResponse";
 
 /** What the booking form offers: pickup addresses, couriers with their services, and Flaship's city names. */
 export async function GET(request: Request) {
