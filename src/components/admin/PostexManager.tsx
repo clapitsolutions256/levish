@@ -8,6 +8,7 @@ import {
   useGetPostexOptionsQuery,
   useGetPostexOrdersQuery,
   useGetPostexParcelQuery,
+  useCancelPostexMutation,
   usePostexAdviceMutation,
   useTrackPostexMutation,
   type PostexOrderRow,
@@ -20,6 +21,21 @@ const label = "block text-xs font-medium text-gray-500 mb-1";
 const card = "rounded-2xl border border-gray-200 bg-white p-5";
 const primary = "px-4 py-2 text-sm font-semibold text-white bg-[var(--accent)] rounded-lg hover:bg-[var(--accent-hover)] disabled:opacity-50";
 const secondary = "px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 disabled:opacity-50";
+const danger = "px-4 py-2 text-sm font-medium text-red-700 bg-white border border-red-200 rounded-lg hover:bg-red-50 disabled:opacity-50";
+const dangerSolid = "px-4 py-2 text-sm font-semibold text-white bg-red-500 rounded-lg hover:bg-red-600 disabled:opacity-50";
+
+/** PostEx cancels a parcel only before pickup. */
+const cancellable = (status: string) => ["Unbooked", "Booked"].includes(status);
+
+/** One line for a cancel: what was cancelled, and why PostEx refused any. */
+function cancelSummary(results: { trackingNumber: string; ok: boolean; error?: string }[]) {
+  const done = results.filter((result) => result.ok).length;
+  const failed = results.filter((result) => !result.ok);
+  return {
+    message: done ? `Cancelled ${done} parcel${done === 1 ? "" : "s"} at PostEx.` : "",
+    problem: failed.map((result) => `${result.trackingNumber}: ${result.error}`).join(" "),
+  };
+}
 
 // Dates as PostEx takes them (yyyy-mm-dd), in Pakistan time.
 const pkDay = (offsetDays = 0) => new Date(Date.now() + 5 * 3600 * 1000 - offsetDays * 86400 * 1000).toISOString().slice(0, 10);
@@ -77,6 +93,8 @@ function LoadSheet() {
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
   const [problem, setProblem] = useState("");
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [cancelPostex] = useCancelPostexMutation();
   const pickups = (options?.addresses ?? []).filter((address) => !/return/i.test(address.type));
   const chosen = picked.filter((cn) => orders.some((order) => order.trackingNumber === cn));
 
@@ -105,6 +123,16 @@ function LoadSheet() {
     run("bills", async () => {
       for (let i = 0; i < chosen.length; i += 10) await openAdminPdf(`/postex/airway-bills?cns=${chosen.slice(i, i + 10).map(encodeURIComponent).join(",")}`);
     });
+
+  const cancel = () =>
+    run("cancel", async () => {
+      const { results } = await cancelPostex(chosen).unwrap();
+      const summary = cancelSummary(results);
+      setConfirmCancel(false);
+      setPicked(results.filter((result) => !result.ok).map((result) => result.trackingNumber));
+      setMessage(summary.message);
+      if (summary.problem) throw new Error(summary.problem);
+    }).catch(() => undefined);
 
   return (
     <section className={card}>
@@ -142,7 +170,27 @@ function LoadSheet() {
             <button onClick={bills} disabled={!chosen.length || Boolean(busy)} className={secondary}>
               {busy === "bills" ? "Preparing…" : "Airway bills"}
             </button>
+            {!confirmCancel ? (
+              <button onClick={() => setConfirmCancel(true)} disabled={!chosen.length || Boolean(busy)} className={danger}>
+                Cancel at PostEx{chosen.length ? ` (${chosen.length})` : ""}
+              </button>
+            ) : null}
           </div>
+          {confirmCancel && chosen.length ? (
+            <div className="mt-3 rounded-lg border border-red-200 bg-red-50 p-4">
+              <p className="text-sm text-red-800">
+                Cancel {chosen.length} parcel{chosen.length === 1 ? "" : "s"} at PostEx ({chosen.join(", ")})? PostEx can&apos;t undo a cancel. A CN on a website order also comes off that order.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button onClick={cancel} disabled={Boolean(busy)} className={dangerSolid}>
+                  {busy === "cancel" ? "Cancelling…" : "Yes, cancel"}
+                </button>
+                <button onClick={() => setConfirmCancel(false)} disabled={Boolean(busy)} className={secondary}>
+                  Back
+                </button>
+              </div>
+            </div>
+          ) : null}
         </>
       ) : null}
       {message ? <p className="mt-3 text-sm text-green-700">{message}</p> : null}
@@ -291,6 +339,8 @@ function when(value?: string | null) {
 function ParcelDetails({ cn, onClose }: { cn: string; onClose: () => void }) {
   const { data: parcel, isFetching, error } = useGetPostexParcelQuery(cn);
   const [advise, { isLoading: sending }] = usePostexAdviceMutation();
+  const [cancelPostex, { isLoading: cancelling }] = useCancelPostexMutation();
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const [action, setAction] = useState<"" | "REATTEMPT" | "RETURN">("");
   const [remarks, setRemarks] = useState("");
   const [message, setMessage] = useState("");
@@ -308,6 +358,18 @@ function ParcelDetails({ cn, onClose }: { cn: string; onClose: () => void }) {
       setRemarks("");
     } catch (err) {
       setProblem(apiError(err, "Couldn't send it to PostEx."));
+    }
+  };
+
+  const cancel = async () => {
+    setProblem("");
+    try {
+      const summary = cancelSummary((await cancelPostex([cn]).unwrap()).results);
+      setConfirmCancel(false);
+      if (summary.message) setMessage(summary.message);
+      if (summary.problem) setProblem(summary.problem);
+    } catch (err) {
+      setProblem(apiError(err, "Couldn't cancel at PostEx."));
     }
   };
 
@@ -389,7 +451,29 @@ function ParcelDetails({ cn, onClose }: { cn: string; onClose: () => void }) {
                 <button onClick={bill} className={secondary}>
                   Airway bill
                 </button>
+                {cancellable(parcel.status) && !confirmCancel ? (
+                  <button onClick={() => setConfirmCancel(true)} className={danger}>
+                    Cancel at PostEx
+                  </button>
+                ) : null}
               </div>
+
+              {confirmCancel ? (
+                <div className="mt-4 rounded-lg border border-red-200 bg-red-50 p-4">
+                  <p className="text-sm text-red-800">
+                    Cancel this parcel at PostEx? PostEx can&apos;t undo a cancel.{parcel.orderId ? " The CN also comes off its website order." : ""}
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button onClick={cancel} disabled={cancelling} className={dangerSolid}>
+                      {cancelling ? "Cancelling…" : "Yes, cancel"}
+                    </button>
+                    <button onClick={() => setConfirmCancel(false)} disabled={cancelling} className={secondary}>
+                      Back
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+              {message && !needsAdvice ? <p className="mt-3 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">{message}</p> : null}
 
               {needsAdvice ? (
                 <div className="mt-5 rounded-lg border border-orange-200 bg-orange-50 p-4">

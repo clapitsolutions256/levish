@@ -351,6 +351,10 @@ export const ordersApi = createApi({
       query: (body) => ({ url: "/postex/advice", method: "POST", body }),
       invalidatesTags: ["Advice", "Order", "PostexOrders"],
     }),
+    cancelPostex: builder.mutation<{ results: { trackingNumber: string; ok: boolean; error?: string }[] }, string[]>({
+      query: (trackingNumbers) => ({ url: "/postex/cancel", method: "POST", body: { trackingNumbers } }),
+      invalidatesTags: ["Advice", "Order", "Stats", "PostexOrders"],
+    }),
     trackPostex: builder.mutation<{ results: { trackingNumber: string; status: string; customer: string; city: string; amount: number; latest: string }[] }, string[]>({
       query: (trackingNumbers) => ({ url: "/postex/track", method: "POST", body: { trackingNumbers } }),
     }),
@@ -432,6 +436,7 @@ export const {
   useTrackPostexMutation,
   useGetPostexParcelQuery,
   usePostexAdviceMutation,
+  useCancelPostexMutation,
   useGetShipmentPaymentQuery,
   useGetShipmentAdviceQuery,
   useBookShipmentMutation,
