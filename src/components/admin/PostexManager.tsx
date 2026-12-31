@@ -42,6 +42,7 @@ function cancelSummary(results: { trackingNumber: string; ok: boolean; error?: s
 // Dates as PostEx takes them (yyyy-mm-dd), in Pakistan time.
 const pkDay = (offsetDays = 0) => new Date(Date.now() + 5 * 3600 * 1000 - offsetDays * 86400 * 1000).toISOString().slice(0, 10);
 const rupees = (value: number) => `Rs. ${Math.round(value).toLocaleString("en-PK")}`;
+const payoutDay = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 const tone = (status: string) =>
   status === "Delivered"
@@ -105,7 +106,25 @@ function Payments() {
       {isFetching && !data ? <p className="mt-4 text-sm text-gray-400">Adding up the payments…</p> : null}
       {data ? (
         <>
-          <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="mt-4 rounded-xl border border-gray-200 p-4">
+            <p className="text-sm font-medium text-gray-700">Received in your account</p>
+            <p className="mt-1 text-3xl font-semibold tabular-nums text-gray-900">{rupees(data.received)}</p>
+            <p className="mt-1 text-xs text-gray-500">Paid out by PostEx after its charges, worked out from its parcel records. Compare it with your bank statement.</p>
+            {data.payouts.length ? (
+              <ul className="mt-3 divide-y divide-gray-100 border-t border-gray-100 text-sm">
+                {data.payouts.map((payout) => (
+                  <li key={payout.date} className="flex items-center justify-between gap-3 py-2">
+                    <span className="text-gray-600">
+                      {payout.date ? payoutDay(payout.date) : "Date not given"}
+                      {payout.parcels ? ` · ${payout.parcels} parcel${payout.parcels === 1 ? "" : "s"}` : ""}
+                    </span>
+                    <span className="whitespace-nowrap font-medium tabular-nums text-gray-900">{rupees(payout.amount)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+          <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
             <PaymentTotal title="Pending" total={data.pending} className="border-amber-200 bg-amber-50 text-amber-900" />
             <PaymentTotal title="Settled" total={data.settled} className="border-green-200 bg-green-50 text-green-900" />
           </div>

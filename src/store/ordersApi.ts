@@ -127,6 +127,10 @@ export interface PostexPaymentTotal {
 }
 
 export interface PostexPayments {
+  /** What PostEx has paid out, after its charges. */
+  received: number;
+  /** The same money by payment day (yyyy-mm-dd, empty when PostEx gave no date), newest first. */
+  payouts: { date: string; parcels: number; amount: number }[];
   pending: PostexPaymentTotal;
   settled: PostexPaymentTotal;
   /** Charges on returned parcels PostEx hasn't settled yet. */

@@ -12,7 +12,7 @@ const WINDOW_DAYS = 180;
 const AT_ONCE = 5;
 
 // A settled parcel stays settled, so it's only asked about once per server start.
-const settledCns = new Set<string>();
+const settledPayments = new Map<string, PostexPayment>();
 
 const day = (time: number) => new Date(time).toISOString().slice(0, 10);
 const number = (value: unknown) => Number(value) || 0;
@@ -27,7 +27,7 @@ async function everyOrder() {
   return [...orders.values()];
 }
 
-/** The COD PostEx has paid out and still owes, over all delivered parcels. PostEx has no total of its own, so it's added up here. */
+/** The COD PostEx has paid out and still owes over all delivered parcels, and what each payout came to. PostEx has no totals of its own, so they're added up here. */
 export async function GET(request: Request) {
   try {
     verifyAdmin(request);
@@ -41,15 +41,32 @@ export async function GET(request: Request) {
     let returnCharges = 0;
     let unknown = 0;
 
-    const add = (order: PostexOrder, payment: Pick<PostexPayment, "settle" | "upfrontPaymentDate">) => {
+    // Money that reached the merchant, by the day PostEx paid it. PostEx's times are already Pakistan time.
+    const payouts = new Map<string, { date: string; parcels: number; amount: number }>();
+    const paid = (when: string | undefined, amount: number, parcels: number) => {
+      const date = when?.slice(0, 10) ?? "";
+      const payout = payouts.get(date) ?? { date, parcels: 0, amount: 0 };
+      payout.amount += amount;
+      payout.parcels += parcels;
+      payouts.set(date, payout);
+    };
+
+    const add = (order: PostexOrder, payment: PostexPayment) => {
       if (postexStatus(order.transactionStatus) !== "Delivered") {
-        if (!payment.settle) returnCharges += number(order.reversalFee) + number(order.reversalTax);
+        const charge = number(order.reversalFee) + number(order.reversalTax);
+        if (payment.settle) paid(payment.settlementDate, -charge, 0);
+        else returnCharges += charge;
         return;
+      }
+      const upfront = payment.upfrontPaymentDate ? number(order.upfrontPayment) : 0;
+      if (upfront) paid(payment.upfrontPaymentDate, upfront, 0);
+      if (payment.settle) {
+        paid(payment.settlementDate, number(order.invoicePayment) - upfront - number(order.transactionFee) - number(order.transactionTax), 1);
       }
       const total = payment.settle ? settled : pending;
       total.parcels += 1;
       // An upfront part that is already paid isn't owed any more.
-      total.cod += number(order.invoicePayment) - (!payment.settle && payment.upfrontPaymentDate ? number(order.upfrontPayment) : 0);
+      total.cod += number(order.invoicePayment) - (payment.settle ? 0 : upfront);
       total.charges += number(order.transactionFee) + number(order.transactionTax);
     };
 
@@ -59,19 +76,26 @@ export async function GET(request: Request) {
       await Promise.all(
         relevant.slice(i, i + AT_ONCE).map(async (order) => {
           const cn = order.trackingNumber;
-          if (settledCns.has(cn)) return add(order, { settle: true });
-          const payment = await paymentStatus(cn).catch(() => null);
+          const payment = settledPayments.get(cn) ?? (await paymentStatus(cn).catch(() => null));
           // Without an answer the parcel is in neither total; the page says how many.
           if (typeof payment?.settle !== "boolean") {
             unknown += 1;
             return;
           }
-          if (payment.settle) settledCns.add(cn);
+          if (payment.settle) settledPayments.set(cn, payment);
           add(order, payment);
         })
       );
     }
-    return NextResponse.json({ pending, settled, returnCharges, unknown });
+    const received = [...payouts.values()].reduce((sum, payout) => sum + payout.amount, 0);
+    return NextResponse.json({
+      received,
+      payouts: [...payouts.values()].sort((a, b) => b.date.localeCompare(a.date)),
+      pending,
+      settled,
+      returnCharges,
+      unknown,
+    });
   } catch (err) {
     return shipmentError(err, "Couldn't get the payments from PostEx.");
   }
