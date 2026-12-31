@@ -119,6 +119,22 @@ export interface PostexParcel {
   orderId: string | null;
 }
 
+export interface PostexPaymentTotal {
+  parcels: number;
+  cod: number;
+  /** PostEx's delivery charges and tax on these parcels. */
+  charges: number;
+}
+
+export interface PostexPayments {
+  pending: PostexPaymentTotal;
+  settled: PostexPaymentTotal;
+  /** Charges on returned parcels PostEx hasn't settled yet. */
+  returnCharges: number;
+  /** Parcels whose payment status PostEx didn't give; they are in neither total. */
+  unknown: number;
+}
+
 export interface PostexPaymentState {
   settled: boolean;
   settlementDate: string | null;
@@ -343,6 +359,10 @@ export const ordersApi = createApi({
       },
       providesTags: ["PostexOrders"],
     }),
+    getPostexPayments: builder.query<PostexPayments, void>({
+      query: () => "/postex/payments",
+      providesTags: ["PostexOrders"],
+    }),
     getPostexParcel: builder.query<PostexParcel, string>({
       query: (cn) => `/postex/parcel?cn=${encodeURIComponent(cn)}`,
       providesTags: ["Advice"],
@@ -434,6 +454,7 @@ export const {
   useAddPostexAddressMutation,
   useGetPostexOrdersQuery,
   useTrackPostexMutation,
+  useGetPostexPaymentsQuery,
   useGetPostexParcelQuery,
   usePostexAdviceMutation,
   useCancelPostexMutation,

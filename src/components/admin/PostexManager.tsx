@@ -8,10 +8,12 @@ import {
   useGetPostexOptionsQuery,
   useGetPostexOrdersQuery,
   useGetPostexParcelQuery,
+  useGetPostexPaymentsQuery,
   useCancelPostexMutation,
   usePostexAdviceMutation,
   useTrackPostexMutation,
   type PostexOrderRow,
+  type PostexPaymentTotal,
 } from "@/store/ordersApi";
 import { openAdminPdf } from "@/components/admin/ShipmentPanel";
 import { ModalPortal } from "@/components/admin/ModalPortal";
@@ -73,12 +75,64 @@ export function PostexManager() {
       ) : null}
       {options?.configured ? (
         <>
+          <Payments />
           <LoadSheet />
           <Orders statuses={options.statuses ?? []} />
           <Track />
           <Addresses />
         </>
       ) : null}
+    </div>
+  );
+}
+
+/** What PostEx still owes for delivered parcels, and what it has settled so far. */
+function Payments() {
+  // Each load asks PostEx about every unsettled parcel, so it doesn't reload on every tab switch.
+  const { data, isFetching, error, refetch } = useGetPostexPaymentsQuery(undefined, { refetchOnFocus: false });
+  return (
+    <section className={card}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-base font-semibold text-gray-900">Payments from PostEx</h2>
+          <p className="text-xs text-gray-500">COD of all delivered parcels. Parcels still on their way aren&apos;t counted.</p>
+        </div>
+        <button onClick={() => refetch()} disabled={isFetching} className={secondary}>
+          {isFetching ? "Loading…" : "Refresh"}
+        </button>
+      </div>
+      {error ? <p className="mt-3 text-sm text-red-600">{apiError(error, "Couldn't get the payments from PostEx.")}</p> : null}
+      {isFetching && !data ? <p className="mt-4 text-sm text-gray-400">Adding up the payments…</p> : null}
+      {data ? (
+        <>
+          <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <PaymentTotal title="Pending" total={data.pending} className="border-amber-200 bg-amber-50 text-amber-900" />
+            <PaymentTotal title="Settled" total={data.settled} className="border-green-200 bg-green-50 text-green-900" />
+          </div>
+          {data.returnCharges ? (
+            <p className="mt-3 text-xs text-gray-500">Returned parcels also have {rupees(data.returnCharges)} in unsettled return charges, not taken off above.</p>
+          ) : null}
+          {data.unknown ? (
+            <p className="mt-3 text-sm text-red-600">
+              PostEx didn&apos;t give the payment status of {data.unknown} parcel{data.unknown === 1 ? "" : "s"}, so the totals are incomplete. Refresh to try again.
+            </p>
+          ) : null}
+        </>
+      ) : null}
+    </section>
+  );
+}
+
+function PaymentTotal({ title, total, className }: { title: string; total: PostexPaymentTotal; className: string }) {
+  return (
+    <div className={`rounded-xl border p-4 ${className}`}>
+      <p className="text-sm font-medium">
+        {title} · {total.parcels} parcel{total.parcels === 1 ? "" : "s"}
+      </p>
+      <p className="mt-1 text-2xl font-semibold tabular-nums">{rupees(total.cod)}</p>
+      <p className="mt-1 text-xs">
+        {rupees(total.cod - total.charges)} after {rupees(total.charges)} PostEx charges
+      </p>
     </div>
   );
 }
